@@ -1,0 +1,6 @@
+{
+  "name": "Casa Aurélia — Cardápio Digital",
+  "description": "Cardápio digital de alta gastronomia com pedidos na mesa via QR Code, carrinho em tempo real, instalação na tela inicial e painel administrativo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

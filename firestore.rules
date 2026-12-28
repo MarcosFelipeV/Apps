@@ -1,0 +1,225 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Rede global de segurança (negação por padrão)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitivas reutilizáveis
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidStringOpt(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // Validação de Categorias
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && isValidStringOpt(data, 'description', 180)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validação de Produtos / Serviços
+    function isValidProduct(data) {
+      return data.keys().hasAll(['name', 'categoryId', 'categoryName', 'price', 'featured', 'available', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'categoryId', 'categoryName', 'description', 'price', 'imageUrl', 'featured', 'available', 'prepTime', 'servingNote', 'sortOrder', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60
+        && isValidStringOpt(data, 'description', 400)
+        && data.price is number && data.price > 0 && data.price <= 100000
+        && isValidStringOpt(data, 'imageUrl', 500)
+        && data.featured is bool
+        && data.available is bool
+        && isValidStringOpt(data, 'prepTime', 30)
+        && isValidStringOpt(data, 'servingNote', 80)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validação de Mesas (QR Code)
+    function isValidTable(data) {
+      return data.keys().hasAll(['number', 'label', 'seats', 'active', 'createdAt'])
+        && data.keys().hasOnly(['number', 'label', 'seats', 'active', 'createdAt'])
+        && data.number is string && data.number.size() >= 1 && data.number.size() <= 20
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.seats is number && data.seats >= 1 && data.seats <= 30
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    // Validação de Pedidos
+    function isValidOrder(data) {
+      return data.keys().hasAll(['orderNumber', 'tableNumber', 'customerName', 'items', 'subtotal', 'serviceFee', 'total', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['orderNumber', 'tableNumber', 'customerName', 'accountId', 'notes', 'items', 'subtotal', 'serviceFee', 'total', 'status', 'createdAt', 'updatedAt'])
+        && data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 20
+        && data.tableNumber is string && data.tableNumber.size() >= 1 && data.tableNumber.size() <= 30
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 80
+        && isValidStringOpt(data, 'accountId', 128)
+        && isValidStringOpt(data, 'notes', 400)
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 40
+        && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.serviceFee is number && data.serviceFee >= 0 && data.serviceFee <= 100000
+        && data.total is number && data.total > 0 && data.total <= 600000
+        && data.status in ['pendente', 'em_preparo', 'pronto', 'entregue', 'cancelado']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validação de Contas (Primeiro Nome + Sobrenome + PIN com hash PBKDF2-SHA256)
+    function isValidAccount(data) {
+      return data.keys().hasAll(['firstName', 'lastName', 'fullName', 'role', 'pinSalt', 'pinHash', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['firstName', 'lastName', 'fullName', 'role', 'pinSalt', 'pinHash', 'createdAt', 'updatedAt'])
+        && data.firstName is string && data.firstName.size() >= 1 && data.firstName.size() <= 40
+        && data.lastName is string && data.lastName.size() >= 1 && data.lastName.size() <= 40
+        && data.fullName is string && data.fullName.size() >= 3 && data.fullName.size() <= 85
+        && data.role in ['cliente', 'administrador']
+        && data.pinSalt is string && data.pinSalt.size() >= 16 && data.pinSalt.size() <= 64
+        && data.pinHash is string && data.pinHash.size() >= 64 && data.pinHash.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validação de Configurações
+    function isValidSettings(data) {
+      return data.keys().hasAll(['name', 'serviceFeePercent', 'currency', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'tagline', 'serviceFeePercent', 'currency', 'phone', 'address', 'hours', 'instagram', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidStringOpt(data, 'tagline', 140)
+        && data.serviceFeePercent is number && data.serviceFeePercent >= 0 && data.serviceFeePercent <= 30
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10
+        && isValidStringOpt(data, 'phone', 30)
+        && isValidStringOpt(data, 'address', 180)
+        && isValidStringOpt(data, 'hours', 120)
+        && isValidStringOpt(data, 'instagram', 80)
+        && data.updatedAt is timestamp;
+    }
+
+    // Categorias: leitura pública para o cardápio; escritas estritamente validadas
+    match /categories/{categoryId} {
+      allow list: if true;
+      allow get: if isValidId(categoryId);
+      allow create: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'sortOrder', 'active', 'updatedAt']);
+      allow delete: if isValidId(categoryId);
+    }
+
+    // Produtos / Serviços
+    match /products/{productId} {
+      allow list: if true;
+      allow get: if isValidId(productId);
+      allow create: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'categoryId', 'categoryName', 'description', 'price', 'imageUrl',
+          'featured', 'available', 'prepTime', 'servingNote', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId);
+    }
+
+    // Mesas para QR Code
+    match /tables/{tableId} {
+      allow list: if true;
+      allow get: if isValidId(tableId);
+      allow create: if isValidId(tableId)
+        && isValidTable(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(tableId)
+        && isValidTable(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['number', 'label', 'seats', 'active']);
+      allow delete: if isValidId(tableId);
+    }
+
+    // Pedidos
+    match /orders/{orderId} {
+      allow list: if true;
+      allow get: if isValidId(orderId);
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().status == 'pendente'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().total == existing().total
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']);
+      allow delete: if isValidId(orderId);
+    }
+
+    // Contas (login rápido com primeiro nome, sobrenome e senha numérica de 4 dígitos)
+    match /accounts/{accountId} {
+      allow get: if isValidId(accountId);
+      allow list: if true;
+      allow create: if isValidId(accountId)
+        && isValidAccount(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(accountId)
+        && isValidAccount(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().firstName == existing().firstName
+        && incoming().lastName == existing().lastName
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'pinSalt', 'pinHash', 'updatedAt']);
+      allow delete: if isValidId(accountId);
+    }
+
+    // Configurações do restaurante
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if false;
+      allow create: if isValidId(settingId)
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'tagline', 'serviceFeePercent', 'currency', 'phone', 'address', 'hours', 'instagram', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Checagem inicial de conectividade (somente leitura)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+    }
+  }
+}
