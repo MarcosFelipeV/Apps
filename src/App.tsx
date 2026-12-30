@@ -1,5 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ShoppingBag, Search, Plus, Check, QrCode, Shield, WifiOff, Edit3, LogOut, ArrowUpRight } from 'lucide-react';
+import {
+  ShoppingBag,
+  Search,
+  Plus,
+  Check,
+  QrCode,
+  Shield,
+  WifiOff,
+  Edit3,
+  LogOut,
+  ArrowUpRight,
+  MessageCircle,
+  Palette,
+} from 'lucide-react';
 import {
   collection,
   doc,
@@ -9,14 +22,21 @@ import {
   query,
 } from 'firebase/firestore';
 import { db } from './lib/firebase';
-import { extractTimestampMs, formatBRL } from './lib/crypto';
 import {
-  DEFAULT_SETTINGS,
+  buildWhatsappHref,
+  extractTimestampMs,
+  formatBRL,
+  isSafeExternalOrHashUrl,
+  isSafeImageUrl,
+} from './lib/crypto';
+import {
   HERO_IMAGE,
   INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
   INITIAL_TABLES,
+  mergeWithDefaultSettings,
 } from './lib/seedData';
+import { applyThemeToDocument } from './lib/theme';
 import type {
   CartItem,
   Category,
@@ -34,11 +54,13 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import { CartDrawer } from './components/CartDrawer';
 import { AuthModal } from './components/AuthModal';
 import { QRCodeModal } from './components/QRCodeModal';
-import { AdminPanel } from './components/AdminPanel';
-import { CrownLogo } from './components/CrownLogo';
+import { AdminPanel, type AdminTab } from './components/AdminPanel';
+import { BrandMark } from './components/BrandMark';
+import { SplashScreen } from './components/SplashScreen';
 
 const SESSION_KEY = 'menue_session_v1';
 const VIEW_KEY = 'menue_view_v1';
+const SPLASH_SEEN_KEY = 'menue_splash_seen_v1';
 
 function readSavedSession(): SessionUser | null {
   try {
@@ -68,6 +90,14 @@ function readTableFromUrl(): string {
   return (params.get('mesa') || '').trim().slice(0, 20);
 }
 
+function hasSeenSplashThisSession(): boolean {
+  try {
+    return sessionStorage.getItem(SPLASH_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function DigitalMenuApp() {
   const isOnline = useOnlineStatus();
   const [urlTable] = useState<string>(() => readTableFromUrl());
@@ -76,7 +106,7 @@ function DigitalMenuApp() {
   const [dbCategories, setDbCategories] = useState<Category[] | null>(null);
   const [dbProducts, setDbProducts] = useState<Product[] | null>(null);
   const [dbTables, setDbTables] = useState<DiningTable[] | null>(null);
-  const [dbSettings, setDbSettings] = useState<RestaurantSettings | null>(null);
+  const [dbSettings, setDbSettings] = useState<Partial<RestaurantSettings> | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
 
   // Cart & session
@@ -89,7 +119,7 @@ function DigitalMenuApp() {
   const [view, setViewState] = useState<'menu' | 'admin'>(() =>
     readSavedView(readSavedSession())
   );
-  const [adminInitialTab, setAdminInitialTab] = useState<'visao' | 'pedidos' | 'catalogo' | 'categorias' | 'mesas' | 'config'>('visao');
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('visao');
   const [adminOpenNewProduct, setAdminOpenNewProduct] = useState(false);
   const [adminEditProduct, setAdminEditProduct] = useState<Product | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>('todas');
@@ -101,6 +131,11 @@ function DigitalMenuApp() {
   const [qrOpen, setQrOpen] = useState(false);
   const [justAddedId, setJustAddedId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [showSplash, setShowSplash] = useState<boolean>(() => !hasSeenSplashThisSession());
+  const [previewSplashSettings, setPreviewSplashSettings] =
+    useState<RestaurantSettings | null>(null);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [bannerImgFailed, setBannerImgFailed] = useState(false);
 
   const setView = (next: 'menu' | 'admin') => {
     setViewState(next);
@@ -165,7 +200,7 @@ function DigitalMenuApp() {
       doc(db, 'settings', 'restaurant'),
       (snap) => {
         if (snap.exists()) {
-          setDbSettings(snap.data() as RestaurantSettings);
+          setDbSettings(snap.data() as Partial<RestaurantSettings>);
         } else {
           setDbSettings(null);
         }
@@ -183,7 +218,7 @@ function DigitalMenuApp() {
     };
   }, []);
 
-  // Carrega pedidos em tempo real apenas para administradores (economiza leituras)
+  // Carrega pedidos em tempo real apenas para administradores
   const isAdminUser = sessionUser?.role === 'administrador';
   useEffect(() => {
     if (!isAdminUser) {
@@ -209,8 +244,10 @@ function DigitalMenuApp() {
   }, [isAdminUser]);
 
   const isUsingSeedFallback =
-    (dbProducts !== null && dbProducts.length === 0) &&
-    (dbCategories !== null && dbCategories.length === 0);
+    dbProducts !== null &&
+    dbProducts.length === 0 &&
+    dbCategories !== null &&
+    dbCategories.length === 0;
 
   const persistedProductIds = useMemo(
     () => new Set((dbProducts || []).map((p) => p.id)),
@@ -232,13 +269,37 @@ function DigitalMenuApp() {
     [dbTables]
   );
 
-  const settings = dbSettings || DEFAULT_SETTINGS;
+  const settings = useMemo(() => mergeWithDefaultSettings(dbSettings), [dbSettings]);
+
+  const appName = settings.appName || settings.name;
+  const catalogLabel = settings.catalogLabel || 'Cardápio';
+  const unitLabel = settings.unitLabel || 'Mesa';
+
+  // Aplica paleta de cores personalizada e título dinâmico
+  useEffect(() => {
+    applyThemeToDocument(settings);
+    if (appName) {
+      document.title = `${appName} — ${catalogLabel} Digital`;
+    }
+  }, [settings, appName, catalogLabel]);
 
   useEffect(() => {
-    if (settings.name) {
-      document.title = `${settings.name} — Cardápio Digital`;
+    setHeroImgFailed(false);
+  }, [settings.heroImageUrl]);
+
+  useEffect(() => {
+    setBannerImgFailed(false);
+  }, [settings.bannerImageUrl]);
+
+  const handleSplashFinish = () => {
+    setShowSplash(false);
+    setPreviewSplashSettings(null);
+    try {
+      sessionStorage.setItem(SPLASH_SEEN_KEY, '1');
+    } catch {
+      // ignore
     }
-  }, [settings.name]);
+  };
 
   const visibleProducts = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
@@ -305,7 +366,6 @@ function DigitalMenuApp() {
     }
     notify(`Bem-vindo(a), ${user.firstName}.`);
     setAuthPreferAdmin(false);
-    // Qualquer login como administrador leva diretamente ao Painel Executivo
     if (user.role === 'administrador') {
       setAdminInitialTab('visao');
       setView('admin');
@@ -326,9 +386,9 @@ function DigitalMenuApp() {
     notify('Você saiu da sua conta.');
   };
 
-  const openAdminArea = () => {
+  const openAdminArea = (targetTab: AdminTab = 'visao') => {
     if (sessionUser?.role === 'administrador') {
-      setAdminInitialTab('visao');
+      setAdminInitialTab(targetTab);
       setView('admin');
       return;
     }
@@ -350,9 +410,21 @@ function DigitalMenuApp() {
     setView('admin');
   };
 
+  const activeSplashSettings = previewSplashSettings
+    ? previewSplashSettings
+    : showSplash && settings.splashEnabled
+      ? settings
+      : null;
+
   if (view === 'admin' && sessionUser?.role === 'administrador') {
     return (
       <>
+        {activeSplashSettings && (
+          <SplashScreen
+            settings={activeSplashSettings}
+            onFinish={handleSplashFinish}
+          />
+        )}
         <AdminPanel
           onBack={() => setView('menu')}
           sessionUser={sessionUser}
@@ -370,6 +442,7 @@ function DigitalMenuApp() {
             setAdminOpenNewProduct(false);
             setAdminEditProduct(null);
           }}
+          onPreviewSplash={(draft) => setPreviewSplashSettings(draft)}
           onNotify={notify}
           onOpenAuth={() => {
             setAuthPreferAdmin(false);
@@ -384,9 +457,11 @@ function DigitalMenuApp() {
           onLogout={handleLogout}
           onOpenAdminPanel={() => setView('admin')}
           preferAdmin={authPreferAdmin}
+          appName={appName}
+          logoUrl={settings.logoUrl}
         />
         {toast && (
-          <div className="animate-toast-in fixed bottom-6 left-1/2 z-[60] px-5 py-3 rounded-lg bg-[#1A1A1F] border border-[#C9A96E]/45 text-xs font-medium text-[#F5F3EF] shadow-2xl whitespace-nowrap">
+          <div className="animate-toast-in fixed bottom-6 left-1/2 z-[60] px-5 py-3 rounded-lg bg-[var(--brand-surface-elevated)] border border-[var(--brand-accent)]/45 text-xs font-medium text-[var(--brand-text)] shadow-2xl whitespace-nowrap">
             {toast}
           </div>
         )}
@@ -394,63 +469,80 @@ function DigitalMenuApp() {
     );
   }
 
+  const resolvedHeroSrc =
+    !heroImgFailed && settings.heroImageUrl && isSafeImageUrl(settings.heroImageUrl, 200000)
+      ? settings.heroImageUrl
+      : HERO_IMAGE;
+
+  const hasBanner =
+    Boolean(settings.bannerEnabled) &&
+    Boolean(settings.bannerTitle?.trim() || settings.bannerSubtitle?.trim());
+  const resolvedBannerImg =
+    !bannerImgFailed &&
+    settings.bannerImageUrl &&
+    isSafeImageUrl(settings.bannerImageUrl, 200000)
+      ? settings.bannerImageUrl
+      : null;
+  const bannerHref =
+    settings.bannerCtaUrl && isSafeExternalOrHashUrl(settings.bannerCtaUrl)
+      ? settings.bannerCtaUrl
+      : '#cardapio';
+  const bannerIsExternal = bannerHref.startsWith('http');
+  const whatsappHref = buildWhatsappHref(settings.whatsapp);
+  const websiteHref =
+    settings.website && isSafeExternalOrHashUrl(settings.website) && settings.website.startsWith('http')
+      ? settings.website
+      : null;
+
   return (
-    <div className="min-h-screen bg-[#0B0B0D] text-[#F5F3EF] flex flex-col">
-      {/* Faixa superior não-fixa de identificação do protótipo ProboHub */}
-      <div className="bg-[#121114] border-b border-[#C9A96E]/25">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[11px] sm:text-xs">
-          <p className="text-[#C9C3B8] tracking-wide">
-            <span className="text-[#DFC28D] font-semibold">ProboHub</span>
-            <span className="mx-2 text-[#66635C]">·</span>
-            <span>Protótipo teste</span>
-          </p>
-          <a
-            href="https://probohubapp.com.br"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 font-medium text-[#DFC28D] hover:text-[#F5F3EF] transition-colors whitespace-nowrap"
-          >
-            <span>Versão sob medida em https://probohubapp.com.br</span>
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </a>
-        </div>
-      </div>
+    <div className="min-h-screen brand-bg flex flex-col">
+      {activeSplashSettings && (
+        <SplashScreen settings={activeSplashSettings} onFinish={handleSplashFinish} />
+      )}
 
       {/* Barra superior: 3 zonas exatas */}
-      <header className="sticky top-0 z-30 h-16 border-b border-white/8 bg-[#0B0B0D]/88 backdrop-blur-md">
+      <header
+        className="sticky top-0 z-30 h-16 border-b border-[var(--brand-border)] backdrop-blur-md"
+        style={{ backgroundColor: 'rgba(var(--brand-bg-rgb), 0.88)' }}
+      >
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-8">
           <a
             href="#inicio"
-            className="inline-flex items-center gap-2.5 font-display text-2xl sm:text-[26px] font-semibold tracking-tight text-[#F5F3EF] hover:text-[#DFC28D] transition-colors whitespace-nowrap shrink-0 group"
+            className="inline-flex items-center gap-2.5 font-display text-2xl sm:text-[26px] font-semibold tracking-tight hover:text-[var(--brand-accent-light)] transition-colors whitespace-nowrap shrink-0 group"
           >
-            <CrownLogo className="w-6 h-5 shrink-0 transition-transform duration-300 group-hover:-translate-y-0.5" />
-            <span>{settings.name}</span>
+            <BrandMark
+              logoUrl={settings.logoUrl}
+              alt={appName}
+              className="h-8 w-auto max-w-[120px] object-contain rounded shrink-0"
+              fallbackClassName="w-6 h-5 shrink-0 transition-transform duration-300 group-hover:-translate-y-0.5"
+            />
+            <span>{appName}</span>
           </a>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#A8A39A]">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[var(--brand-muted)]">
             <a
               href="#destaques"
-              className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[var(--brand-text)] transition-colors whitespace-nowrap shrink-0"
             >
               Destaques
             </a>
             <a
               href="#cardapio"
-              className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[var(--brand-text)] transition-colors whitespace-nowrap shrink-0"
             >
-              Cardápio
+              {catalogLabel}
             </a>
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="hover:text-[#F5F3EF] transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[var(--brand-text)] transition-colors whitespace-nowrap shrink-0"
             >
-              QR Mesa
+              QR {unitLabel}
             </button>
             <button
               type="button"
-              onClick={openAdminArea}
-              className="hover:text-[#DFC28D] transition-colors whitespace-nowrap shrink-0"
+              onClick={() => openAdminArea('visao')}
+              className="hover:text-[var(--brand-accent-light)] transition-colors whitespace-nowrap shrink-0"
             >
               Painel
             </button>
@@ -470,28 +562,48 @@ function DigitalMenuApp() {
         </div>
       </header>
 
-      {/* Barra de controles ativa quando o Administrador visualiza o cardápio */}
+      {/* Aviso discreto quando estabelecimento está fechado para novos pedidos */}
+      {settings.storeOpen === false && (
+        <div className="border-b border-[#F2B8B5]/25 bg-[#3B1717]/80 text-[#FDE8E8]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong>{settings.name}</strong> está temporariamente fechado para novos pedidos.
+            </span>
+            {settings.hours && <span className="opacity-85">Horário: {settings.hours}</span>}
+          </div>
+        </div>
+      )}
+
+      {/* Barra de controles ativa quando o Administrador visualiza o catálogo */}
       {isAdminUser && (
-        <div className="border-b border-[#C9A96E]/30 bg-[#171510]">
+        <div className="border-b border-[var(--brand-accent)]/30 bg-[var(--brand-surface)]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2 text-xs text-[#DFC28D]">
+            <div className="inline-flex items-center gap-2 text-xs text-[var(--brand-accent-light)]">
               <Shield className="w-3.5 h-3.5 shrink-0" />
               <span>
                 Modo Administrador · <strong>{sessionUser?.firstName}</strong>
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => openAdminArea('personalizacao')}
+                className="btn-obsidian inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium min-h-[34px] whitespace-nowrap"
+              >
+                <Palette className="w-3.5 h-3.5" />
+                Personalizar
+              </button>
               <button
                 type="button"
                 onClick={openAdminToNewProduct}
                 className="btn-obsidian inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium min-h-[34px] whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
-                Novo prato
+                Novo item
               </button>
               <button
                 type="button"
-                onClick={openAdminArea}
+                onClick={() => openAdminArea('visao')}
                 className="btn-champagne inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold min-h-[34px] whitespace-nowrap"
               >
                 Abrir Painel
@@ -500,7 +612,7 @@ function DigitalMenuApp() {
                 type="button"
                 onClick={handleLogout}
                 aria-label="Sair"
-                className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-lg border border-white/12 text-[#A8A39A] hover:text-[#F5F3EF] transition-colors"
+                className="inline-flex items-center justify-center min-h-[34px] min-w-[34px] rounded-lg border border-[var(--brand-border-strong)] text-[var(--brand-muted)] hover:text-[var(--brand-text)] transition-colors"
               >
                 <LogOut className="w-3.5 h-3.5" />
               </button>
@@ -510,25 +622,26 @@ function DigitalMenuApp() {
       )}
 
       <main className="flex-1">
-        {/* Hero editorial */}
+        {/* Hero editorial com imagem de capa personalizável */}
         <section
           id="inicio"
-          className="relative min-h-[520px] sm:min-h-[600px] lg:min-h-[650px] flex items-end overflow-hidden border-b border-white/8"
+          className="relative min-h-[520px] sm:min-h-[600px] lg:min-h-[650px] flex items-end overflow-hidden border-b border-[var(--brand-border)]"
         >
           <img
-            src={HERO_IMAGE}
-            alt="Salão do Menuê"
+            src={resolvedHeroSrc}
+            alt={settings.name}
             referrerPolicy="no-referrer"
+            onError={() => setHeroImgFailed(true)}
             className="absolute inset-0 w-full h-full object-cover object-center scale-[1.01]"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0B0B0D] via-[#0B0B0D]/60 to-[#0B0B0D]/25" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/25" />
 
           <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-14 sm:pb-20 pt-24">
             <div className="max-w-2xl">
               <p className="text-xs tracking-[0.22em] text-[#DFC28D] mb-4">
                 {urlTable
-                  ? `Bem-vindo à Mesa ${urlTable}`
-                  : settings.address || 'Jardins, São Paulo'}
+                  ? `Bem-vindo — ${unitLabel} ${urlTable}`
+                  : settings.welcomeKicker || settings.address || settings.name}
               </p>
               <h1
                 className="font-display font-medium text-[#F5F3EF] leading-[1.03] tracking-tight mb-5"
@@ -539,8 +652,9 @@ function DigitalMenuApp() {
               >
                 {settings.tagline || 'Alta gastronomia contemporânea em cada detalhe'}
               </h1>
-              <p className="text-sm sm:text-base text-[#D5CFC4] leading-relaxed max-w-xl mb-8">
-                Escolha seus pratos, envie seu pedido diretamente da mesa e acompanhe o preparo com discrição e agilidade.
+              <p className="text-sm sm:text-base text-[#E2DDD5] leading-relaxed max-w-xl mb-8">
+                {settings.welcomeMessage ||
+                  'Escolha seus itens favoritos, envie seu pedido diretamente do celular e acompanhe o atendimento com discrição e agilidade.'}
               </p>
 
               <div className="flex flex-wrap items-center gap-3">
@@ -548,16 +662,16 @@ function DigitalMenuApp() {
                   href="#cardapio"
                   className="btn-champagne luxury-sheen inline-flex items-center justify-center px-6 py-3 rounded-lg text-sm font-semibold min-h-[44px] whitespace-nowrap"
                 >
-                  Explorar cardápio
+                  Explorar {catalogLabel.toLowerCase()}
                 </a>
-                <PWAInstallButton variant="hero" />
+                <PWAInstallButton variant="hero" appName={appName} />
                 <button
                   type="button"
                   onClick={() => {
                     setAuthPreferAdmin(false);
                     setAuthOpen(true);
                   }}
-                  className="btn-obsidian inline-flex items-center justify-center px-5 py-3 rounded-lg text-sm font-medium min-h-[44px] whitespace-nowrap"
+                  className="inline-flex items-center justify-center px-5 py-3 rounded-lg text-sm font-medium min-h-[44px] whitespace-nowrap border border-white/25 bg-black/35 text-white hover:bg-black/55 hover:border-white/45 transition-colors backdrop-blur-sm"
                 >
                   {sessionUser ? sessionUser.firstName : 'Entrar'}
                 </button>
@@ -566,23 +680,23 @@ function DigitalMenuApp() {
           </div>
         </section>
 
-        {/* Destaques do Chef */}
+        {/* Destaques */}
         {featuredProducts.length > 0 && (
           <section
             id="destaques"
-            className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 border-b border-white/8"
+            className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 border-b border-[var(--brand-border)]"
           >
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
               <div>
-                <p className="text-xs tracking-[0.2em] text-[#C9A96E] mb-2">
-                  Curadoria da noite
+                <p className="text-xs tracking-[0.2em] text-[var(--brand-accent-light)] mb-2">
+                  Seleção em destaque
                 </p>
-                <h2 className="font-display text-3xl sm:text-4xl font-medium text-[#F5F3EF]">
-                  Assinaturas da casa
+                <h2 className="font-display text-3xl sm:text-4xl font-medium">
+                  Assinaturas {settings.name}
                 </h2>
               </div>
-              <p className="text-sm text-[#A8A39A] max-w-md">
-                Criações sazonais executadas com insumos nobres e finalizadas à mesa.
+              <p className="text-sm text-[var(--brand-muted)] max-w-md">
+                {settings.businessNiche || 'Itens selecionados'} em evidência no nosso {catalogLabel.toLowerCase()}.
               </p>
             </div>
 
@@ -592,7 +706,7 @@ function DigitalMenuApp() {
                 return (
                   <article
                     key={product.id}
-                    className="luxury-card group rounded-2xl bg-[#131316] border border-white/8 overflow-hidden flex flex-col"
+                    className="luxury-card group rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] overflow-hidden flex flex-col"
                   >
                     <button
                       type="button"
@@ -607,8 +721,10 @@ function DigitalMenuApp() {
                     </button>
 
                     <div className="p-6 flex-1 flex flex-col">
-                      <div className="flex items-center gap-2 text-xs text-[#A8A39A] mb-2">
-                        <span className="text-[#C9A96E]">{product.categoryName}</span>
+                      <div className="flex items-center gap-2 text-xs text-[var(--brand-muted)] mb-2">
+                        <span className="text-[var(--brand-accent-light)]">
+                          {product.categoryName}
+                        </span>
                         {product.prepTime && (
                           <>
                             <span aria-hidden="true">·</span>
@@ -622,17 +738,17 @@ function DigitalMenuApp() {
                         onClick={() => setActiveProduct(product)}
                         className="text-left"
                       >
-                        <h3 className="font-display text-2xl font-medium text-[#F5F3EF] group-hover:text-[#DFC28D] transition-colors leading-snug mb-2">
+                        <h3 className="font-display text-2xl font-medium group-hover:text-[var(--brand-accent-light)] transition-colors leading-snug mb-2">
                           {product.name}
                         </h3>
                       </button>
 
-                      <p className="text-sm text-[#A8A39A] leading-relaxed line-clamp-2 mb-6">
+                      <p className="text-sm text-[var(--brand-muted)] leading-relaxed line-clamp-2 mb-6">
                         {product.description}
                       </p>
 
-                      <div className="mt-auto pt-4 border-t border-white/8 flex items-center justify-between gap-2">
-                        <span className="text-base font-semibold tabular-nums text-[#F5F3EF]">
+                      <div className="mt-auto pt-4 border-t border-[var(--brand-border)] flex items-center justify-between gap-2">
+                        <span className="text-base font-semibold tabular-nums">
                           {formatBRL(product.price)}
                         </span>
                         <div className="flex items-center gap-2">
@@ -678,44 +794,104 @@ function DigitalMenuApp() {
           </section>
         )}
 
-        {/* Cardápio completo com categorias e busca */}
+        {/* Banner promocional personalizável */}
+        {hasBanner && (
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14">
+            <div className="relative rounded-2xl overflow-hidden border border-[var(--brand-border)] bg-[var(--brand-surface)] grid grid-cols-1 lg:grid-cols-12 items-stretch">
+              <div className="lg:col-span-7 p-8 sm:p-10 lg:p-12 flex flex-col justify-center">
+                <p className="text-xs tracking-[0.2em] text-[var(--brand-accent-light)] mb-2.5">
+                  Destaque {settings.name}
+                </p>
+                {settings.bannerTitle && (
+                  <h2
+                    className="font-display text-3xl sm:text-4xl font-medium leading-tight mb-3"
+                    style={{ textWrap: 'balance' }}
+                  >
+                    {settings.bannerTitle}
+                  </h2>
+                )}
+                {settings.bannerSubtitle && (
+                  <p className="text-sm sm:text-base text-[var(--brand-muted)] leading-relaxed mb-6 max-w-xl">
+                    {settings.bannerSubtitle}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-3">
+                  <a
+                    href={bannerHref}
+                    target={bannerIsExternal ? '_blank' : undefined}
+                    rel={bannerIsExternal ? 'noopener noreferrer' : undefined}
+                    className="btn-champagne inline-flex items-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold min-h-[44px] whitespace-nowrap"
+                  >
+                    <span>{settings.bannerCtaLabel || `Ver ${catalogLabel.toLowerCase()}`}</span>
+                    {bannerIsExternal && <ArrowUpRight className="w-4 h-4" />}
+                  </a>
+                  {isAdminUser && (
+                    <button
+                      type="button"
+                      onClick={() => openAdminArea('personalizacao')}
+                      className="btn-obsidian inline-flex items-center gap-1.5 px-4 py-3 rounded-lg text-xs font-medium min-h-[44px] whitespace-nowrap"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      Editar banner
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {resolvedBannerImg && (
+                <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-full overflow-hidden">
+                  <img
+                    src={resolvedBannerImg}
+                    alt={settings.bannerTitle || settings.name}
+                    referrerPolicy="no-referrer"
+                    onError={() => setBannerImgFailed(true)}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* Catálogo completo com filtros por categoria e busca */}
         <section
           id="cardapio"
           className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20"
         >
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
             <div>
-              <p className="text-xs tracking-[0.2em] text-[#C9A96E] mb-2">
-                Menu completo
+              <p className="text-xs tracking-[0.2em] text-[var(--brand-accent-light)] mb-2">
+                {catalogLabel} completo
               </p>
-              <h2 className="font-display text-3xl sm:text-4xl font-medium text-[#F5F3EF]">
-                Explore por categoria
+              <h2 className="font-display text-3xl sm:text-5xl font-medium">
+                {catalogLabel} {settings.name}
               </h2>
             </div>
 
             <div className="relative w-full lg:w-80">
-              <Search className="w-4 h-4 text-[#A8A39A] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[var(--brand-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Buscar prato, drink ou ingrediente..."
-                className="w-full h-11 pl-10 pr-4 rounded-lg bg-[#131316] border border-white/12 text-sm text-[#F5F3EF] placeholder:text-[#757168] focus:outline-none focus:border-[#C9A96E] transition-colors"
+                placeholder={`Buscar no ${catalogLabel.toLowerCase()}...`}
+                className="brand-input w-full h-11 pl-10 pr-4 rounded-lg text-sm"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-3 mb-10 border-b border-white/8">
+          {/* Abas de categoria */}
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 mb-8 border-b border-[var(--brand-border)]">
             <button
               type="button"
               onClick={() => setSelectedCategory('todas')}
-              className={`px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 min-h-[40px] transition-colors ${
+              className={`px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors min-h-[38px] ${
                 selectedCategory === 'todas'
-                  ? 'bg-[#C9A96E] text-[#0B0B0D]'
-                  : 'bg-[#131316] text-[#A8A39A] border border-white/10 hover:text-[#F5F3EF] hover:border-[#C9A96E]/40'
+                  ? 'bg-[var(--brand-accent)] text-[var(--brand-accent-contrast)] font-semibold'
+                  : 'bg-[var(--brand-surface)] text-[var(--brand-muted)] border border-[var(--brand-border)] hover:text-[var(--brand-text)]'
               }`}
             >
-              Todas
+              Todos ({products.filter((p) => p.available || isAdminUser).length})
             </button>
             {categories
               .filter((c) => c.active)
@@ -724,10 +900,10 @@ function DigitalMenuApp() {
                   key={cat.id}
                   type="button"
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 min-h-[40px] transition-colors ${
+                  className={`px-4 py-2 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors min-h-[38px] ${
                     selectedCategory === cat.id
-                      ? 'bg-[#C9A96E] text-[#0B0B0D]'
-                      : 'bg-[#131316] text-[#A8A39A] border border-white/10 hover:text-[#F5F3EF] hover:border-[#C9A96E]/40'
+                      ? 'bg-[var(--brand-accent)] text-[var(--brand-accent-contrast)] font-semibold'
+                      : 'bg-[var(--brand-surface)] text-[var(--brand-muted)] border border-[var(--brand-border)] hover:text-[var(--brand-text)]'
                   }`}
                 >
                   {cat.name}
@@ -735,38 +911,49 @@ function DigitalMenuApp() {
               ))}
           </div>
 
+          {!isOnline && (
+            <div className="mb-8 flex items-center gap-2.5 text-xs text-[var(--brand-accent-light)] bg-[var(--brand-surface)] border border-[var(--brand-accent)]/30 rounded-lg px-4 py-3">
+              <WifiOff className="w-4 h-4 shrink-0" />
+              <span>
+                Você está sem conexão no momento. O {catalogLabel.toLowerCase()} salvo permanece disponível para consulta.
+              </span>
+            </div>
+          )}
+
           {visibleProducts.length === 0 ? (
-            <div className="border border-white/10 bg-[#131316] rounded-2xl py-16 text-center">
-              <p className="font-display text-2xl text-[#F5F3EF] mb-2">
+            <div className="py-16 text-center border border-[var(--brand-border)] rounded-2xl bg-[var(--brand-surface)]">
+              <p className="font-display text-2xl opacity-85 mb-2">
                 Nenhum item encontrado
               </p>
-              <p className="text-sm text-[#A8A39A] mb-5">
-                Tente buscar outro termo ou exibir todas as categorias.
+              <p className="text-sm text-[var(--brand-muted)] mb-5">
+                Tente limpar a busca ou selecionar outra categoria.
               </p>
               <button
                 type="button"
                 onClick={() => {
-                  setSelectedCategory('todas');
                   setSearchTerm('');
+                  setSelectedCategory('todas');
                 }}
                 className="btn-obsidian px-5 py-2.5 rounded-lg text-xs font-medium"
               >
-                Limpar filtros
+                Mostrar tudo
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
               {visibleProducts.map((product) => {
                 const isAdded = justAddedId === product.id;
                 return (
                   <article
                     key={product.id}
-                    className="luxury-card group rounded-2xl bg-[#131316] border border-white/8 overflow-hidden flex flex-col"
+                    className={`luxury-card group rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] overflow-hidden flex flex-col ${
+                      !product.available ? 'opacity-65' : ''
+                    }`}
                   >
                     <button
                       type="button"
                       onClick={() => setActiveProduct(product)}
-                      className="block w-full text-left overflow-hidden"
+                      className="text-left block w-full overflow-hidden"
                     >
                       <ProductImage
                         src={product.imageUrl}
@@ -776,12 +963,26 @@ function DigitalMenuApp() {
                     </button>
 
                     <div className="p-6 flex-1 flex flex-col">
-                      <div className="flex items-center gap-2 text-xs text-[#A8A39A] mb-1.5">
-                        <span className="text-[#C9A96E]">{product.categoryName}</span>
+                      <div className="flex items-center gap-2 text-xs text-[var(--brand-muted)] mb-1.5">
+                        <span className="text-[var(--brand-accent-light)]">
+                          {product.categoryName}
+                        </span>
+                        {!product.available && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#F2B8B5]">Pausado</span>
+                          </>
+                        )}
                         {product.servingNote && (
                           <>
                             <span aria-hidden="true">·</span>
                             <span>{product.servingNote}</span>
+                          </>
+                        )}
+                        {product.prepTime && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{product.prepTime}</span>
                           </>
                         )}
                       </div>
@@ -791,25 +992,20 @@ function DigitalMenuApp() {
                         onClick={() => setActiveProduct(product)}
                         className="text-left"
                       >
-                        <h3 className="font-display text-2xl font-medium text-[#F5F3EF] group-hover:text-[#DFC28D] transition-colors leading-snug mb-2">
+                        <h3 className="font-display text-2xl font-medium group-hover:text-[var(--brand-accent-light)] transition-colors leading-snug mb-2">
                           {product.name}
                         </h3>
                       </button>
 
-                      <p className="text-sm text-[#A8A39A] leading-relaxed line-clamp-2 mb-6">
+                      <p className="text-sm text-[var(--brand-muted)] leading-relaxed line-clamp-3 mb-6">
                         {product.description}
                       </p>
 
-                      <div className="mt-auto pt-4 border-t border-white/8 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-base font-semibold tabular-nums text-[#F5F3EF]">
-                            {formatBRL(product.price)}
-                          </span>
-                          {!product.available && (
-                            <span className="text-[11px] text-[#E6B87A]">Pausado</span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                      <div className="mt-auto pt-4 border-t border-[var(--brand-border)] flex items-center justify-between gap-2">
+                        <span className="text-base font-semibold tabular-nums">
+                          {formatBRL(product.price)}
+                        </span>
+                        <div className="flex items-center gap-2">
                           {isAdminUser && (
                             <button
                               type="button"
@@ -852,19 +1048,28 @@ function DigitalMenuApp() {
           )}
         </section>
 
-        {/* Experiência & QR Code na mesa */}
-        <section className="border-t border-white/8 bg-[#0F0F12]">
+        {/* Experiência, Regras de Atendimento & QR Code */}
+        <section className="border-t border-[var(--brand-border)] bg-[var(--brand-surface)]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-20 grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
             <div>
-              <p className="text-xs tracking-[0.2em] text-[#C9A96E] mb-3">
-                Atendimento em mesa
+              <p className="text-xs tracking-[0.2em] text-[var(--brand-accent-light)] mb-3">
+                Atendimento digital
               </p>
-              <h2 className="font-display text-3xl sm:text-4xl font-medium text-[#F5F3EF] leading-tight mb-4">
-                QR Code exclusivo para cada mesa do seu salão
+              <h2 className="font-display text-3xl sm:text-4xl font-medium leading-tight mb-4">
+                QR Code exclusivo para cada {unitLabel.toLowerCase()} do seu espaço
               </h2>
-              <p className="text-sm sm:text-base text-[#A8A39A] leading-relaxed mb-7 max-w-lg">
-                Seus convidados apontam a câmera do celular e abrem o cardápio instantaneamente no navegador — sem baixar nada e com o número da mesa já vinculado ao pedido.
+              <p className="text-sm sm:text-base text-[var(--brand-muted)] leading-relaxed mb-5 max-w-lg">
+                {settings.businessRulesNote ||
+                  'Seus clientes apontam a câmera do celular e abrem o catálogo instantaneamente no navegador — sem precisar baixar aplicativo nas lojas.'}
               </p>
+              {settings.acceptedPaymentMethods && (
+                <p className="text-xs text-[var(--brand-muted)] mb-7">
+                  Formas de pagamento:{' '}
+                  <span className="text-[var(--brand-text)] font-medium">
+                    {settings.acceptedPaymentMethods}
+                  </span>
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
@@ -872,187 +1077,175 @@ function DigitalMenuApp() {
                   className="btn-champagne inline-flex items-center gap-2 px-6 py-3 rounded-lg text-sm font-semibold min-h-[44px]"
                 >
                   <QrCode className="w-4 h-4" />
-                  Gerar QR Code da mesa
+                  Gerar QR Code
                 </button>
                 <button
                   type="button"
-                  onClick={openAdminArea}
+                  onClick={() => openAdminArea('personalizacao')}
                   className="btn-obsidian inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-medium min-h-[44px]"
                 >
                   <Shield className="w-4 h-4" />
-                  Gerenciar estabelecimento
+                  Personalizar aplicativo
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:gap-6 border-t lg:border-t-0 lg:border-l border-white/10 pt-8 lg:pt-0 lg:pl-12">
+            <div className="grid grid-cols-2 gap-4 sm:gap-6 border-t lg:border-t-0 lg:border-l border-[var(--brand-border)] pt-8 lg:pt-0 lg:pl-12">
               <div>
-                <p className="font-display text-4xl sm:text-5xl text-[#DFC28D] tabular-nums mb-1">
+                <p className="font-display text-4xl sm:text-5xl text-[var(--brand-accent-light)] tabular-nums mb-1">
                   {categories.length}
                 </p>
-                <p className="text-xs text-[#A8A39A]">Categorias organizadas</p>
+                <p className="text-xs text-[var(--brand-muted)]">Categorias organizadas</p>
               </div>
               <div>
-                <p className="font-display text-4xl sm:text-5xl text-[#DFC28D] tabular-nums mb-1">
+                <p className="font-display text-4xl sm:text-5xl text-[var(--brand-accent-light)] tabular-nums mb-1">
                   {products.length}
                 </p>
-                <p className="text-xs text-[#A8A39A]">Pratos, drinks e experiências</p>
+                <p className="text-xs text-[var(--brand-muted)]">Itens e serviços ativos</p>
               </div>
               <div>
-                <p className="font-display text-4xl sm:text-5xl text-[#DFC28D] tabular-nums mb-1">
+                <p className="font-display text-4xl sm:text-5xl text-[var(--brand-accent-light)] tabular-nums mb-1">
                   {tables.length}
                 </p>
-                <p className="text-xs text-[#A8A39A]">Mesas com QR Code pronto</p>
+                <p className="text-xs text-[var(--brand-muted)]">
+                  {unitLabel}s com QR Code pronto
+                </p>
               </div>
               <div>
-                <p className="font-display text-4xl sm:text-5xl text-[#DFC28D] tabular-nums mb-1">
+                <p className="font-display text-4xl sm:text-5xl text-[var(--brand-accent-light)] tabular-nums mb-1">
                   4
                 </p>
-                <p className="text-xs text-[#A8A39A]">Dígitos para login rápido</p>
+                <p className="text-xs text-[var(--brand-muted)]">Dígitos para login rápido</p>
               </div>
             </div>
           </div>
         </section>
-        {/* Apresentação do protótipo ProboHub */}
-        <section className="border-t border-[#C9A96E]/20 bg-[#111013]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
-            <div className="max-w-2xl">
-              <p className="text-xs tracking-[0.2em] uppercase text-[#C9A96E] mb-3">
-                Protótipo teste · ProboHub
-              </p>
-              <h2 className="font-display text-3xl sm:text-4xl font-medium text-[#F5F3EF] leading-tight mb-3">
-                Quer um aplicativo como este, personalizado sob medida?
-              </h2>
-              <p className="text-sm sm:text-base text-[#A8A39A] leading-relaxed">
-                Este cardápio digital é um protótipo teste desenvolvido pela marca{' '}
-                <strong className="text-[#F5F3EF] font-medium">ProboHub</strong>. Encomende uma versão exclusiva com sua marca, domínio, catálogo e funcionalidades sob medida para o seu negócio.
-              </p>
-            </div>
 
-            <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-3 shrink-0">
-              <a
-                href="https://probohubapp.com.br"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn-champagne inline-flex items-center gap-2 px-6 py-3.5 rounded-lg text-sm font-semibold min-h-[46px] whitespace-nowrap"
-              >
-                <span>Conhecer a ProboHub</span>
-                <ArrowUpRight className="w-4 h-4" />
-              </a>
-              <a
-                href="https://probohubapp.com.br"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs tracking-wide text-[#DFC28D] hover:text-[#F5F3EF] transition-colors"
-              >
-                https://probohubapp.com.br
-              </a>
-            </div>
-          </div>
-        </section>
       </main>
 
-      {/* Rodapé limpo */}
-      <footer className="border-t border-white/8 bg-[#0B0B0D] pb-20 md:pb-8">
+      {/* Rodapé com contatos completos da empresa */}
+      <footer className="border-t border-[var(--brand-border)] bg-[var(--brand-surface)] pb-20 md:pb-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 flex flex-col gap-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-            <div>
-              <p className="inline-flex items-center gap-2 font-display text-2xl font-medium text-[#F5F3EF]">
-                <CrownLogo className="w-5 h-4 shrink-0" />
+            <div className="space-y-1">
+              <p className="inline-flex items-center gap-2 font-display text-2xl font-medium">
+                <BrandMark
+                  logoUrl={settings.logoUrl}
+                  alt={settings.name}
+                  className="h-6 w-auto max-w-[100px] object-contain"
+                  fallbackClassName="w-5 h-4 shrink-0"
+                />
                 <span>{settings.name}</span>
               </p>
-              <p className="text-xs text-[#A8A39A] mt-1">
-                {settings.hours} · {settings.phone}
+              <p className="text-xs text-[var(--brand-muted)]">
+                {[settings.hours, settings.phone, settings.instagram]
+                  .filter(Boolean)
+                  .join(' · ')}
               </p>
-              <p className="text-xs text-[#757168] mt-1">{settings.address}</p>
+              {settings.address && (
+                <p className="text-xs text-[var(--brand-subtle)]">{settings.address}</p>
+              )}
+              {(settings.email || websiteHref) && (
+                <p className="text-xs text-[var(--brand-subtle)]">
+                  {settings.email && <span>{settings.email}</span>}
+                  {settings.email && websiteHref && <span> · </span>}
+                  {websiteHref && (
+                    <a
+                      href={websiteHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[var(--brand-accent-light)] hover:underline"
+                    >
+                      {websiteHref}
+                    </a>
+                  )}
+                </p>
+              )}
             </div>
-            <div className="flex flex-wrap items-center gap-6">
-              <PWAInstallButton variant="footer" />
+
+            <div className="flex flex-wrap items-center gap-5">
+              {whatsappHref && (
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-accent-light)] hover:text-[var(--brand-text)] transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  WhatsApp
+                </a>
+              )}
+              <PWAInstallButton variant="footer" appName={appName} />
               <button
                 type="button"
                 onClick={() => setQrOpen(true)}
-                className="text-xs text-[#A8A39A] hover:text-[#F5F3EF] transition-colors"
+                className="text-xs text-[var(--brand-muted)] hover:text-[var(--brand-text)] transition-colors"
               >
                 QR Codes
               </button>
               <button
                 type="button"
-                onClick={openAdminArea}
-                className="text-xs text-[#A8A39A] hover:text-[#DFC28D] transition-colors"
+                onClick={() => openAdminArea('visao')}
+                className="text-xs text-[var(--brand-muted)] hover:text-[var(--brand-accent-light)] transition-colors"
               >
                 Área administrativa
               </button>
             </div>
           </div>
 
-          <div className="pt-5 border-t border-white/8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#8A857C]">
+          <div className="pt-5 border-t border-[var(--brand-border)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[var(--brand-subtle)]">
             <p>
-              Protótipo teste da marca{' '}
-              <span className="text-[#C9C3B8] font-medium">ProboHub</span>
+              © {new Date().getFullYear()}{' '}
+              <span className="text-[var(--brand-muted)] font-medium">{settings.name}</span>
+              {settings.businessNiche ? ` · ${settings.businessNiche}` : ''}
             </p>
-            <a
-              href="https://probohubapp.com.br"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[#DFC28D] hover:text-[#F5F3EF] transition-colors"
-            >
-              <span>Adquira sob medida em https://probohubapp.com.br</span>
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </a>
+            <p className="text-[var(--brand-subtle)]">
+              Todos os direitos reservados
+            </p>
           </div>
         </div>
       </footer>
 
       {/* Barra mobile compacta (respeita limite de 15% da altura) */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#0B0B0D]/95 backdrop-blur-md pb-safe">
+      <div
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-[var(--brand-border)] backdrop-blur-md pb-safe"
+        style={{ backgroundColor: 'rgba(var(--brand-bg-rgb), 0.95)' }}
+      >
         <div className="grid grid-cols-4 h-14">
           <a
             href="#cardapio"
-            className="flex flex-col items-center justify-center text-[11px] font-medium text-[#DFC28D]"
+            className="flex flex-col items-center justify-center text-[11px] font-medium text-[var(--brand-accent-light)]"
           >
-            Cardápio
+            {catalogLabel}
           </a>
           <button
             type="button"
             onClick={() => setQrOpen(true)}
-            className="flex flex-col items-center justify-center text-[11px] font-medium text-[#A8A39A] active:text-[#DFC28D]"
+            className="flex flex-col items-center justify-center text-[11px] font-medium text-[var(--brand-muted)] active:text-[var(--brand-accent-light)]"
           >
-            QR Mesa
+            QR {unitLabel}
           </button>
           <button
             type="button"
             onClick={() => setCartOpen(true)}
-            className="flex flex-col items-center justify-center text-[11px] font-medium text-[#A8A39A] active:text-[#DFC28D] tabular-nums"
+            className="flex flex-col items-center justify-center text-[11px] font-medium text-[var(--brand-muted)] active:text-[var(--brand-accent-light)] tabular-nums"
           >
             Sacola{totalItems > 0 ? ` (${totalItems})` : ''}
           </button>
           <button
             type="button"
-            onClick={openAdminArea}
-            className="flex flex-col items-center justify-center text-[11px] font-medium text-[#A8A39A] active:text-[#DFC28D]"
+            onClick={() => openAdminArea('visao')}
+            className="flex flex-col items-center justify-center text-[11px] font-medium text-[var(--brand-muted)] active:text-[var(--brand-accent-light)]"
           >
             Painel
           </button>
         </div>
       </div>
 
-      {/* Indicador offline discreto */}
-      {!isOnline && (
-        <div className="fixed bottom-16 md:bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[#3D2E14] border border-[#C9A96E]/50 px-3.5 py-2 text-xs font-medium text-[#F5E6C8] shadow-xl">
-          <WifiOff className="w-3.5 h-3.5" />
-          Modo offline — exibindo cardápio salvo
-        </div>
-      )}
-
-      {/* Toast discreto */}
-      {toast && (
-        <div className="animate-toast-in fixed bottom-20 md:bottom-6 left-1/2 z-[60] px-5 py-3 rounded-lg bg-[#1A1A1F] border border-[#C9A96E]/45 text-xs font-medium text-[#F5F3EF] shadow-2xl whitespace-nowrap">
-          {toast}
-        </div>
-      )}
-
+      {/* Modais e gavetas */}
       <ProductDetailModal
         product={activeProduct}
+        companyName={settings.name}
         onClose={() => setActiveProduct(null)}
         onAdd={addToCart}
         isAdmin={isAdminUser}
@@ -1067,22 +1260,23 @@ function DigitalMenuApp() {
         onClearCart={() => setCart([])}
         tables={tables}
         initialTable={urlTable}
-        serviceFeePercent={settings.serviceFeePercent}
+        settings={settings}
         sessionUser={sessionUser}
-        onOrderCreated={(ord) => notify(`Pedido ${ord.orderNumber} enviado.`)}
+        onOrderCreated={(order) =>
+          notify(`Pedido ${order.orderNumber} enviado com sucesso.`)
+        }
       />
 
       <AuthModal
         open={authOpen}
-        onClose={() => {
-          setAuthOpen(false);
-          setAuthPreferAdmin(false);
-        }}
+        onClose={() => setAuthOpen(false)}
         sessionUser={sessionUser}
         onAuthenticated={handleAuthenticated}
         onLogout={handleLogout}
         onOpenAdminPanel={() => setView('admin')}
         preferAdmin={authPreferAdmin}
+        appName={appName}
+        logoUrl={settings.logoUrl}
       />
 
       <QRCodeModal
@@ -1090,8 +1284,17 @@ function DigitalMenuApp() {
         onClose={() => setQrOpen(false)}
         tables={tables}
         restaurantName={settings.name}
+        logoUrl={settings.logoUrl}
+        unitLabel={unitLabel}
+        catalogLabel={catalogLabel}
         initialTable={urlTable}
       />
+
+      {toast && (
+        <div className="animate-toast-in fixed bottom-20 md:bottom-6 left-1/2 z-[60] px-5 py-3 rounded-lg bg-[var(--brand-surface-elevated)] border border-[var(--brand-accent)]/45 text-xs font-medium text-[var(--brand-text)] shadow-2xl whitespace-nowrap">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

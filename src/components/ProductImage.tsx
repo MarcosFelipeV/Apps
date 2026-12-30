@@ -22,11 +22,11 @@ export const ProductImage: React.FC<ProductImageProps> = ({
     setFailed(false);
   }, [src]);
 
-  const valid = !failed && isSafeImageUrl(src);
+  const valid = !failed && isSafeImageUrl(src, 200000);
 
   return (
     <div
-      className={`relative w-full ${aspectClass} overflow-hidden bg-[#141418] ${className}`}
+      className={`relative w-full ${aspectClass} overflow-hidden bg-[var(--brand-surface-elevated)] ${className}`}
     >
       {valid ? (
         <>
@@ -38,14 +38,20 @@ export const ProductImage: React.FC<ProductImageProps> = ({
             onError={() => setFailed(true)}
             className="luxury-image w-full h-full object-cover"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B0B0D]/70 via-transparent to-transparent" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent" />
         </>
       ) : (
-        <div className="luxury-image w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[radial-gradient(circle_at_top,#24211a_0%,#121216_58%,#0b0b0d_100%)]">
-          <div className="w-12 h-12 rounded-full border border-[#C9A96E]/35 flex items-center justify-center mb-3">
+        <div
+          className="luxury-image w-full h-full flex flex-col items-center justify-center p-6 text-center"
+          style={{
+            background:
+              'radial-gradient(circle at top, rgba(var(--brand-accent-rgb), 0.16) 0%, var(--brand-surface) 60%, var(--brand-bg) 100%)',
+          }}
+        >
+          <div className="w-12 h-12 rounded-full border border-[var(--brand-accent)]/40 flex items-center justify-center mb-3">
             <svg
               viewBox="0 0 36 28"
-              className="w-5 h-4 text-[#C9A96E]"
+              className="w-5 h-4 text-[var(--brand-accent)]"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.6"
@@ -56,10 +62,10 @@ export const ProductImage: React.FC<ProductImageProps> = ({
               <line x1="6" y1="24" x2="30" y2="24" strokeOpacity="0.65" />
             </svg>
           </div>
-          <p className="text-[11px] tracking-[0.2em] text-[#C9A96E] mb-1">
+          <p className="text-[11px] tracking-[0.2em] text-[var(--brand-accent-light)] mb-1">
             {categoryName}
           </p>
-          <p className="font-display text-lg text-[#F5F3EF]/90 line-clamp-2 max-w-[220px] leading-tight">
+          <p className="font-display text-lg text-[var(--brand-text)]/90 line-clamp-2 max-w-[220px] leading-tight">
             {alt}
           </p>
         </div>

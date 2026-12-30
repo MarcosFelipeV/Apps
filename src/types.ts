@@ -83,14 +83,62 @@ export interface SessionUser {
 }
 
 export interface RestaurantSettings {
+  // Identidade da empresa e do aplicativo
   name: string;
+  appName?: string;
+  businessNiche?: string;
+  logoUrl?: string;
+  catalogLabel?: string;
+  unitLabel?: string;
+
+  // Capa, banner e tela de carregamento
+  heroImageUrl?: string;
+  bannerEnabled?: boolean;
+  bannerTitle?: string;
+  bannerSubtitle?: string;
+  bannerImageUrl?: string;
+  bannerCtaLabel?: string;
+  bannerCtaUrl?: string;
+  splashEnabled?: boolean;
+  splashTitle?: string;
+  splashSubtitle?: string;
+  splashImageUrl?: string;
+  splashBgColor?: string;
+
+  // Paleta de cores personalizada
+  themePreset?: string;
+  primaryColor?: string;
+  backgroundColor?: string;
+  surfaceColor?: string;
+  textColor?: string;
+
+  // Mensagens de boas-vindas e retorno
+  welcomeKicker?: string;
   tagline?: string;
-  serviceFeePercent: number;
-  currency: string;
+  welcomeMessage?: string;
+  orderSuccessMessage?: string;
+
+  // Contatos
   phone?: string;
+  whatsapp?: string;
+  email?: string;
+  website?: string;
+  instagram?: string;
   address?: string;
   hours?: string;
-  instagram?: string;
+
+  // Regras de negócio
+  serviceFeePercent: number;
+  currency: string;
+  minOrderValue?: number;
+  deliveryFee?: number;
+  allowTableOrders?: boolean;
+  allowCounterPickup?: boolean;
+  allowDelivery?: boolean;
+  storeOpen?: boolean;
+  acceptedPaymentMethods?: string;
+  businessRulesNote?: string;
+
   updatedAt?: unknown;
 }
 

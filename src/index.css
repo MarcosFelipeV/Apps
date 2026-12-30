@@ -1,5 +1,23 @@
 @import "tailwindcss";
 
+:root {
+  --brand-bg: #0B0B0D;
+  --brand-surface: #131316;
+  --brand-surface-elevated: #1A1A1F;
+  --brand-text: #F5F3EF;
+  --brand-muted: #A8A39A;
+  --brand-subtle: #757168;
+  --brand-accent: #C9A96E;
+  --brand-accent-light: #DFC28D;
+  --brand-accent-dark: #9D7F49;
+  --brand-accent-contrast: #0B0B0D;
+  --brand-border: rgba(255, 255, 255, 0.08);
+  --brand-border-strong: rgba(255, 255, 255, 0.14);
+  --brand-input-bg: #0B0B0D;
+  --brand-accent-rgb: 201, 169, 110;
+  --brand-bg-rgb: 11, 11, 13;
+}
+
 @theme {
   --font-serif: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
@@ -16,16 +34,16 @@
 
 @layer base {
   html {
-    background-color: #0B0B0D;
-    color: #F5F3EF;
+    background-color: var(--brand-bg);
+    color: var(--brand-text);
     font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
-    background-color: #0B0B0D;
-    color: #F5F3EF;
+    background-color: var(--brand-bg);
+    color: var(--brand-text);
     overflow-x: hidden;
   }
 
@@ -39,6 +57,27 @@
   font-family: "Cormorant Garamond", Georgia, serif;
 }
 
+.brand-bg {
+  background-color: var(--brand-bg);
+  color: var(--brand-text);
+}
+
+.brand-surface {
+  background-color: var(--brand-surface);
+  border-color: var(--brand-border);
+}
+
+.brand-input {
+  background-color: var(--brand-input-bg);
+  color: var(--brand-text);
+  border: 1px solid var(--brand-border-strong);
+}
+
+.brand-input:focus {
+  outline: none;
+  border-color: var(--brand-accent);
+}
+
 .luxury-card {
   transition:
     transform 280ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -49,8 +88,8 @@
 
 .luxury-card:hover {
   transform: translateY(-4px);
-  border-color: rgba(201, 169, 110, 0.42);
-  box-shadow: 0 22px 48px -20px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(201, 169, 110, 0.14);
+  border-color: rgba(var(--brand-accent-rgb), 0.45);
+  box-shadow: 0 22px 48px -20px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(var(--brand-accent-rgb), 0.16);
 }
 
 .luxury-image {
@@ -76,9 +115,9 @@
   background: linear-gradient(
     115deg,
     transparent 20%,
-    rgba(223, 194, 141, 0.16) 45%,
-    rgba(255, 255, 255, 0.22) 50%,
-    rgba(223, 194, 141, 0.12) 55%,
+    rgba(255, 255, 255, 0.16) 45%,
+    rgba(255, 255, 255, 0.24) 50%,
+    rgba(255, 255, 255, 0.12) 55%,
     transparent 80%
   );
   transform: translateX(-120%);
@@ -91,8 +130,8 @@
 }
 
 .btn-champagne {
-  background-color: #C9A96E;
-  color: #0B0B0D;
+  background-color: var(--brand-accent);
+  color: var(--brand-accent-contrast);
   transition:
     background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
     color 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -101,19 +140,19 @@
 }
 
 .btn-champagne:hover {
-  background-color: #DFC28D;
-  box-shadow: 0 8px 26px -8px rgba(201, 169, 110, 0.55);
+  background-color: var(--brand-accent-light);
+  box-shadow: 0 8px 26px -8px rgba(var(--brand-accent-rgb), 0.55);
 }
 
 .btn-champagne:active {
-  background-color: #A98A52;
+  background-color: var(--brand-accent-dark);
   transform: scale(0.975);
 }
 
 .btn-obsidian {
-  background-color: rgba(255, 255, 255, 0.04);
-  color: #F5F3EF;
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background-color: rgba(var(--brand-accent-rgb), 0.05);
+  color: var(--brand-text);
+  border: 1px solid var(--brand-border-strong);
   transition:
     background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
     border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -122,15 +161,15 @@
 }
 
 .btn-obsidian:hover {
-  background-color: rgba(201, 169, 110, 0.14);
-  border-color: rgba(201, 169, 110, 0.5);
-  color: #DFC28D;
+  background-color: rgba(var(--brand-accent-rgb), 0.14);
+  border-color: rgba(var(--brand-accent-rgb), 0.5);
+  color: var(--brand-accent-light);
 }
 
 .btn-obsidian:active {
-  background-color: #C9A96E;
-  border-color: #C9A96E;
-  color: #0B0B0D;
+  background-color: var(--brand-accent);
+  border-color: var(--brand-accent);
+  color: var(--brand-accent-contrast);
   transform: scale(0.975);
 }
 
@@ -147,12 +186,26 @@
   padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.5rem);
 }
 
+@keyframes splashProgress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0%);
+  }
+}
+
+.animate-splash-progress {
+  animation: splashProgress 1.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .luxury-card,
   .luxury-image,
   .luxury-sheen::after,
   .btn-champagne,
-  .btn-obsidian {
+  .btn-obsidian,
+  .animate-splash-progress {
     transition: none !important;
     animation: none !important;
   }

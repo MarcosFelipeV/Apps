@@ -32,15 +32,116 @@ export const GALLERY_IMAGES = [
 ];
 
 export const DEFAULT_SETTINGS: RestaurantSettings = {
+  // Identidade da empresa e do aplicativo
   name: 'Menuê',
+  appName: 'Menuê',
+  businessNiche: 'Gastronomia & Restaurante',
+  logoUrl: '',
+  catalogLabel: 'Cardápio',
+  unitLabel: 'Mesa',
+
+  // Capa, banner e tela de carregamento
+  heroImageUrl: HERO_IMAGE,
+  bannerEnabled: true,
+  bannerTitle: 'Personalize 100% deste aplicativo para a sua marca',
+  bannerSubtitle:
+    'No Painel Administrativo você altera logotipo, cores, imagens de capa, banners, tela de carregamento, catálogo, contatos e regras de negócio em poucos cliques.',
+  bannerImageUrl: '/src/assets/images/dish_wagyu_truffle_1798465263525.jpg',
+  bannerCtaLabel: 'Explorar catálogo',
+  bannerCtaUrl: '#cardapio',
+  splashEnabled: true,
+  splashTitle: 'Menuê',
+  splashSubtitle: 'Preparando sua experiência digital',
+  splashImageUrl: '',
+  splashBgColor: '#0B0B0D',
+
+  // Paleta de cores
+  themePreset: 'obsidian-gold',
+  primaryColor: '#C9A96E',
+  backgroundColor: '#0B0B0D',
+  surfaceColor: '#131316',
+  textColor: '#F5F3EF',
+
+  // Mensagens de boas-vindas
+  welcomeKicker: 'Jardins, São Paulo',
   tagline: 'Alta gastronomia contemporânea em cada detalhe',
-  serviceFeePercent: 10,
-  currency: 'BRL',
+  welcomeMessage:
+    'Escolha seus itens favoritos, envie seu pedido diretamente do celular e acompanhe o atendimento com discrição e agilidade.',
+  orderSuccessMessage:
+    'Seu pedido foi recebido pela nossa equipe e já entrou em preparo.',
+
+  // Contatos
   phone: '(11) 3082-9410',
+  whatsapp: '(11) 99876-5432',
+  email: 'contato@menue.app',
+  website: '',
+  instagram: '@menue.app',
   address: 'Rua Haddock Lobo, 1626 — Jardins, São Paulo',
   hours: 'Terça a Domingo · 19h às 00h',
-  instagram: '@menue.app',
+
+  // Regras de negócio
+  serviceFeePercent: 10,
+  currency: 'BRL',
+  minOrderValue: 0,
+  deliveryFee: 0,
+  allowTableOrders: true,
+  allowCounterPickup: true,
+  allowDelivery: false,
+  storeOpen: true,
+  acceptedPaymentMethods: 'Pix, Cartão de Crédito, Débito e Dinheiro',
+  businessRulesNote:
+    'Pedidos no salão são encaminhados diretamente para o preparo. Consulte nossa equipe para restrições alimentares ou atendimento sob medida.',
 };
+
+export function mergeWithDefaultSettings(
+  partial: Partial<RestaurantSettings> | null | undefined
+): RestaurantSettings {
+  if (!partial) return DEFAULT_SETTINGS;
+  return {
+    ...DEFAULT_SETTINGS,
+    ...partial,
+    name: partial.name?.trim() || DEFAULT_SETTINGS.name,
+    appName: partial.appName?.trim() || partial.name?.trim() || DEFAULT_SETTINGS.appName,
+    catalogLabel: partial.catalogLabel?.trim() || DEFAULT_SETTINGS.catalogLabel,
+    unitLabel: partial.unitLabel?.trim() || DEFAULT_SETTINGS.unitLabel,
+    serviceFeePercent:
+      typeof partial.serviceFeePercent === 'number'
+        ? partial.serviceFeePercent
+        : DEFAULT_SETTINGS.serviceFeePercent,
+    minOrderValue:
+      typeof partial.minOrderValue === 'number'
+        ? partial.minOrderValue
+        : DEFAULT_SETTINGS.minOrderValue,
+    deliveryFee:
+      typeof partial.deliveryFee === 'number'
+        ? partial.deliveryFee
+        : DEFAULT_SETTINGS.deliveryFee,
+    allowTableOrders:
+      typeof partial.allowTableOrders === 'boolean'
+        ? partial.allowTableOrders
+        : DEFAULT_SETTINGS.allowTableOrders,
+    allowCounterPickup:
+      typeof partial.allowCounterPickup === 'boolean'
+        ? partial.allowCounterPickup
+        : DEFAULT_SETTINGS.allowCounterPickup,
+    allowDelivery:
+      typeof partial.allowDelivery === 'boolean'
+        ? partial.allowDelivery
+        : DEFAULT_SETTINGS.allowDelivery,
+    storeOpen:
+      typeof partial.storeOpen === 'boolean'
+        ? partial.storeOpen
+        : DEFAULT_SETTINGS.storeOpen,
+    bannerEnabled:
+      typeof partial.bannerEnabled === 'boolean'
+        ? partial.bannerEnabled
+        : DEFAULT_SETTINGS.bannerEnabled,
+    splashEnabled:
+      typeof partial.splashEnabled === 'boolean'
+        ? partial.splashEnabled
+        : DEFAULT_SETTINGS.splashEnabled,
+  };
+}
 
 export const INITIAL_CATEGORIES: Category[] = [
   {

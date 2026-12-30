@@ -5,7 +5,7 @@ import { signInWithPopup } from 'firebase/auth';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../lib/firebase';
 import { buildAccountId, generateSaltHex, hashPin, timingSafeEqualHex } from '../lib/crypto';
 import type { SessionUser, UserRole } from '../types';
-import { CrownLogo } from './CrownLogo';
+import { BrandMark } from './BrandMark';
 
 interface AuthModalProps {
   open: boolean;
@@ -16,6 +16,8 @@ interface AuthModalProps {
   onOpenAdminPanel?: () => void;
   initialMode?: 'entrar' | 'cadastrar';
   preferAdmin?: boolean;
+  appName?: string;
+  logoUrl?: string;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -27,6 +29,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onOpenAdminPanel,
   initialMode = 'entrar',
   preferAdmin = false,
+  appName = 'Menuê',
+  logoUrl,
 }) => {
   const [mode, setMode] = useState<'entrar' | 'cadastrar'>(initialMode);
   const [firstName, setFirstName] = useState('');
@@ -206,7 +210,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const display = result.user.displayName || result.user.email || 'Administrador';
       const parts = display.trim().split(/\s+/);
       const gFirst = parts[0] || 'Admin';
-      const gLast = parts.slice(1).join(' ') || 'Menuê';
+      const gLast = parts.slice(1).join(' ') || 'Administrador';
       onAuthenticated({
         id: result.user.uid,
         firstName: gFirst,
@@ -229,16 +233,21 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="animate-modal-in w-full max-w-md max-h-[92vh] overflow-y-auto no-scrollbar rounded-2xl bg-[#131316] border border-white/10 p-6 sm:p-8 shadow-2xl"
+        className="animate-modal-in w-full max-w-md max-h-[92vh] overflow-y-auto no-scrollbar rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[var(--brand-text)] p-6 sm:p-8 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 mb-6">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-xs tracking-[0.2em] text-[#C9A96E] mb-1">
-              <CrownLogo className="w-4 h-3.5 shrink-0" />
-              <span>Menuê</span>
+            <p className="inline-flex items-center gap-1.5 text-xs tracking-[0.2em] text-[var(--brand-accent-light)] mb-1">
+              <BrandMark
+                logoUrl={logoUrl}
+                alt={appName}
+                className="h-4 w-auto max-w-[80px] object-contain"
+                fallbackClassName="w-4 h-3.5 shrink-0"
+              />
+              <span>{appName}</span>
             </p>
-            <h2 className="font-display text-3xl font-medium text-[#F5F3EF]">
+            <h2 className="font-display text-3xl font-medium">
               {sessionUser
                 ? 'Sua conta'
                 : mode === 'entrar'
@@ -250,7 +259,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#A8A39A] hover:text-[#F5F3EF] hover:bg-white/5 transition-colors"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[var(--brand-muted)] hover:text-[var(--brand-text)] hover:bg-white/5 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -258,23 +267,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {sessionUser ? (
           <div className="space-y-4">
-            <div className="border border-white/10 bg-[#1A1A1F] rounded-xl p-5">
+            <div className="border border-[var(--brand-border)] bg-[var(--brand-bg)] rounded-xl p-5">
               <div className="flex items-center gap-2.5 mb-2">
                 {sessionUser.role === 'administrador' ? (
-                  <Shield className="w-5 h-5 text-[#C9A96E]" />
+                  <Shield className="w-5 h-5 text-[var(--brand-accent)]" />
                 ) : (
-                  <UserCheck className="w-5 h-5 text-[#C9A96E]" />
+                  <UserCheck className="w-5 h-5 text-[var(--brand-accent)]" />
                 )}
-                <p className="text-xs text-[#C9A96E]">
+                <p className="text-xs text-[var(--brand-accent-light)]">
                   {sessionUser.role === 'administrador' ? 'Administrador' : 'Cliente'}
                 </p>
               </div>
-              <p className="font-display text-2xl text-[#F5F3EF]">{sessionUser.fullName}</p>
-              <p className="text-xs text-[#A8A39A] mt-1">
+              <p className="font-display text-2xl">{sessionUser.fullName}</p>
+              <p className="text-xs text-[var(--brand-muted)] mt-1">
                 {sessionUser.role === 'administrador'
-                  ? 'Acesso liberado ao gerenciamento de cardápio, pedidos e QR Codes.'
+                  ? 'Acesso liberado à personalização da marca, catálogo, pedidos e QR Codes.'
                   : preferAdmin
-                  ? 'Esta conta é de cliente. Para gerenciar o restaurante, entre com uma conta de Administrador.'
+                  ? 'Esta conta é de cliente. Para gerenciar o aplicativo, entre com uma conta de Administrador.'
                   : 'Seus pedidos serão identificados automaticamente.'}
               </p>
             </div>
@@ -312,14 +321,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} autoComplete="off" className="space-y-5">
-            <div className="grid grid-cols-2 gap-1 p-1 bg-[#0B0B0D] rounded-lg border border-white/10">
+            <div className="grid grid-cols-2 gap-1 p-1 bg-[var(--brand-bg)] rounded-lg border border-[var(--brand-border)]">
               <button
                 type="button"
                 onClick={() => switchMode('entrar')}
                 className={`py-2.5 text-xs font-semibold rounded-md transition-colors min-h-[40px] ${
                   mode === 'entrar'
-                    ? 'bg-[#C9A96E] text-[#0B0B0D]'
-                    : 'text-[#A8A39A] hover:text-[#F5F3EF]'
+                    ? 'bg-[var(--brand-accent)] text-[var(--brand-accent-contrast)]'
+                    : 'text-[var(--brand-muted)] hover:text-[var(--brand-text)]'
                 }`}
               >
                 Entrar
@@ -329,8 +338,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 onClick={() => switchMode('cadastrar')}
                 className={`py-2.5 text-xs font-semibold rounded-md transition-colors min-h-[40px] ${
                   mode === 'cadastrar'
-                    ? 'bg-[#C9A96E] text-[#0B0B0D]'
-                    : 'text-[#A8A39A] hover:text-[#F5F3EF]'
+                    ? 'bg-[var(--brand-accent)] text-[var(--brand-accent-contrast)]'
+                    : 'text-[var(--brand-muted)] hover:text-[var(--brand-text)]'
                 }`}
               >
                 Criar conta
@@ -338,14 +347,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
 
             {preferAdmin && mode === 'entrar' && (
-              <p className="text-xs text-[#DFC28D] bg-[#C9A96E]/10 border border-[#C9A96E]/25 rounded-lg px-3.5 py-2.5">
+              <p className="text-xs text-[var(--brand-accent-light)] bg-[var(--brand-accent)]/10 border border-[var(--brand-accent)]/25 rounded-lg px-3.5 py-2.5">
                 Entre com sua conta de <strong>Administrador</strong> ou toque em <strong>Criar conta</strong> acima para cadastrar uma nova.
               </p>
             )}
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs text-[#A8A39A] mb-1.5">
+                <label className="block text-xs text-[var(--brand-muted)] mb-1.5">
                   Primeiro nome
                 </label>
                 <input
@@ -359,11 +368,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   maxLength={40}
                   autoComplete="off"
                   placeholder="Digite aqui"
-                  className="w-full h-11 px-3.5 rounded-lg bg-[#0B0B0D] border border-white/12 text-sm text-[#F5F3EF] placeholder:text-[#66635C] focus:outline-none focus:border-[#C9A96E] transition-colors"
+                  className="brand-input w-full h-11 px-3.5 rounded-lg text-sm"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#A8A39A] mb-1.5">
+                <label className="block text-xs text-[var(--brand-muted)] mb-1.5">
                   Sobrenome
                 </label>
                 <input
@@ -377,14 +386,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   maxLength={40}
                   autoComplete="off"
                   placeholder="Digite aqui"
-                  className="w-full h-11 px-3.5 rounded-lg bg-[#0B0B0D] border border-white/12 text-sm text-[#F5F3EF] placeholder:text-[#66635C] focus:outline-none focus:border-[#C9A96E] transition-colors"
+                  className="brand-input w-full h-11 px-3.5 rounded-lg text-sm"
                 />
               </div>
             </div>
 
             {mode === 'cadastrar' && (
               <div>
-                <label className="block text-xs text-[#A8A39A] mb-1.5">
+                <label className="block text-xs text-[var(--brand-muted)] mb-1.5">
                   Tipo de perfil
                 </label>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -393,8 +402,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onClick={() => setRole('cliente')}
                     className={`py-2.5 px-3 rounded-lg text-xs font-medium border transition-colors min-h-[42px] ${
                       role === 'cliente'
-                        ? 'border-[#C9A96E] bg-[#C9A96E]/15 text-[#DFC28D]'
-                        : 'border-white/10 bg-[#0B0B0D] text-[#A8A39A] hover:text-[#F5F3EF]'
+                        ? 'border-[var(--brand-accent)] bg-[var(--brand-accent)]/15 text-[var(--brand-accent-light)]'
+                        : 'border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-muted)] hover:text-[var(--brand-text)]'
                     }`}
                   >
                     Cliente
@@ -404,16 +413,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     onClick={() => setRole('administrador')}
                     className={`py-2.5 px-3 rounded-lg text-xs font-medium border transition-colors min-h-[42px] ${
                       role === 'administrador'
-                        ? 'border-[#C9A96E] bg-[#C9A96E]/15 text-[#DFC28D]'
-                        : 'border-white/10 bg-[#0B0B0D] text-[#A8A39A] hover:text-[#F5F3EF]'
+                        ? 'border-[var(--brand-accent)] bg-[var(--brand-accent)]/15 text-[var(--brand-accent-light)]'
+                        : 'border-[var(--brand-border)] bg-[var(--brand-bg)] text-[var(--brand-muted)] hover:text-[var(--brand-text)]'
                     }`}
                   >
                     Administrador
                   </button>
                 </div>
-                <p className="text-[11px] text-[#757168] mt-1.5">
+                <p className="text-[11px] text-[var(--brand-subtle)] mt-1.5">
                   {role === 'administrador'
-                    ? 'Permite gerenciar cardápio, preços, pedidos, mesas e QR Codes.'
+                    ? 'Permite personalizar marca, cores, catálogo, pedidos, QR Codes e baixar o Manual PDF.'
                     : 'Identifica seu nome automaticamente ao fazer pedidos.'}
                 </p>
               </div>
@@ -421,14 +430,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
             <div>
               <div className="flex items-center justify-between mb-2">
-                <label className="text-xs text-[#A8A39A]">
+                <label className="text-xs text-[var(--brand-muted)]">
                   Senha de 4 dígitos{' '}
-                  <span className="text-[#66635C]">({pin.length}/4 digitados)</span>
+                  <span className="text-[var(--brand-subtle)]">({pin.length}/4 digitados)</span>
                 </label>
                 <button
                   type="button"
                   onClick={() => setShowPin((v) => !v)}
-                  className="inline-flex items-center gap-1 text-[11px] text-[#C9A96E] hover:text-[#DFC28D] transition-colors"
+                  className="inline-flex items-center gap-1 text-[11px] text-[var(--brand-accent-light)] hover:text-[var(--brand-text)] transition-colors"
                 >
                   {showPin ? (
                     <>
@@ -456,15 +465,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       key={idx}
                       className={`h-13 rounded-xl border flex items-center justify-center transition-all duration-150 tabular-nums ${
                         filled
-                          ? 'bg-[#C9A96E]/12 border-[#C9A96E] text-[#DFC28D]'
-                          : 'bg-[#0B0B0D] border-dashed border-white/20 text-[#52504A]'
+                          ? 'bg-[var(--brand-accent)]/12 border-[var(--brand-accent)] text-[var(--brand-accent-light)]'
+                          : 'bg-[var(--brand-bg)] border-dashed border-[var(--brand-border-strong)] text-[var(--brand-subtle)]'
                       }`}
                     >
                       {filled ? (
                         showPin ? (
                           <span className="text-xl font-semibold">{char}</span>
                         ) : (
-                          <span className="w-3 h-3 rounded-full bg-[#C9A96E]" />
+                          <span className="w-3 h-3 rounded-full bg-[var(--brand-accent)]" />
                         )
                       ) : (
                         <span className="text-xs select-none">—</span>
@@ -480,7 +489,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     key={digit}
                     type="button"
                     onClick={() => appendDigit(digit)}
-                    className="h-12 rounded-lg bg-[#1A1A1F] border border-white/8 text-base font-medium text-[#F5F3EF] tabular-nums hover:bg-[#C9A96E]/15 hover:border-[#C9A96E]/40 active:bg-[#C9A96E] active:text-[#0B0B0D] active:scale-95 transition-all"
+                    className="h-12 rounded-lg bg-[var(--brand-bg)] border border-[var(--brand-border)] text-base font-medium tabular-nums hover:bg-[var(--brand-accent)]/15 hover:border-[var(--brand-accent)]/40 active:bg-[var(--brand-accent)] active:text-[var(--brand-accent-contrast)] active:scale-95 transition-all"
                   >
                     {digit}
                   </button>
@@ -491,14 +500,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     setPin('');
                     setError(null);
                   }}
-                  className="h-12 rounded-lg bg-[#1A1A1F] border border-white/8 text-xs font-medium text-[#A8A39A] hover:text-[#F5F3EF] hover:border-white/20 active:scale-95 transition-all"
+                  className="h-12 rounded-lg bg-[var(--brand-bg)] border border-[var(--brand-border)] text-xs font-medium text-[var(--brand-muted)] hover:text-[var(--brand-text)] active:scale-95 transition-all"
                 >
                   Limpar
                 </button>
                 <button
                   type="button"
                   onClick={() => appendDigit('0')}
-                  className="h-12 rounded-lg bg-[#1A1A1F] border border-white/8 text-base font-medium text-[#F5F3EF] tabular-nums hover:bg-[#C9A96E]/15 hover:border-[#C9A96E]/40 active:bg-[#C9A96E] active:text-[#0B0B0D] active:scale-95 transition-all"
+                  className="h-12 rounded-lg bg-[var(--brand-bg)] border border-[var(--brand-border)] text-base font-medium tabular-nums hover:bg-[var(--brand-accent)]/15 hover:border-[var(--brand-accent)]/40 active:bg-[var(--brand-accent)] active:text-[var(--brand-accent-contrast)] active:scale-95 transition-all"
                 >
                   0
                 </button>
@@ -506,7 +515,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="button"
                   onClick={removeDigit}
                   aria-label="Apagar dígito"
-                  className="h-12 rounded-lg bg-[#1A1A1F] border border-white/8 flex items-center justify-center text-[#A8A39A] hover:text-[#F5F3EF] hover:border-white/20 active:scale-95 transition-all"
+                  className="h-12 rounded-lg bg-[var(--brand-bg)] border border-[var(--brand-border)] flex items-center justify-center text-[var(--brand-muted)] hover:text-[var(--brand-text)] active:scale-95 transition-all"
                 >
                   <Delete className="w-4 h-4" />
                 </button>
@@ -533,12 +542,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 : 'Criar minha conta'}
             </button>
 
-            <div className="pt-2 border-t border-white/8 text-center">
+            <div className="pt-2 border-t border-[var(--brand-border)] text-center">
               <button
                 type="button"
                 onClick={handleGoogleAdmin}
                 disabled={submitting}
-                className="text-xs text-[#A8A39A] hover:text-[#DFC28D] transition-colors py-1"
+                className="text-xs text-[var(--brand-muted)] hover:text-[var(--brand-accent-light)] transition-colors py-1"
               >
                 Proprietário? Entrar também com Google
               </button>

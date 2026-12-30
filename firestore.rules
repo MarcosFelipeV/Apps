@@ -25,6 +25,14 @@ service cloud.firestore {
       return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
     }
 
+    function isValidBoolOpt(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isValidNumberOpt(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
     // Validação de Categorias
     function isValidCategory(data) {
       return data.keys().hasAll(['name', 'sortOrder', 'active', 'createdAt', 'updatedAt'])
@@ -46,7 +54,7 @@ service cloud.firestore {
         && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 60
         && isValidStringOpt(data, 'description', 400)
         && data.price is number && data.price > 0 && data.price <= 100000
-        && isValidStringOpt(data, 'imageUrl', 500)
+        && isValidStringOpt(data, 'imageUrl', 180000)
         && data.featured is bool
         && data.available is bool
         && isValidStringOpt(data, 'prepTime', 30)
@@ -56,7 +64,7 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Validação de Mesas (QR Code)
+    // Validação de Mesas / Pontos de atendimento (QR Code)
     function isValidTable(data) {
       return data.keys().hasAll(['number', 'label', 'seats', 'active', 'createdAt'])
         && data.keys().hasOnly(['number', 'label', 'seats', 'active', 'createdAt'])
@@ -100,22 +108,73 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    // Validação de Configurações
+    // Lista de chaves permitidas para personalização white-label e configurações
+    function allowedSettingsKeys() {
+      return [
+        'name', 'appName', 'businessNiche', 'logoUrl', 'catalogLabel', 'unitLabel',
+        'heroImageUrl', 'bannerEnabled', 'bannerTitle', 'bannerSubtitle', 'bannerImageUrl',
+        'bannerCtaLabel', 'bannerCtaUrl', 'splashEnabled', 'splashTitle', 'splashSubtitle',
+        'splashImageUrl', 'splashBgColor', 'themePreset', 'primaryColor', 'backgroundColor',
+        'surfaceColor', 'textColor', 'welcomeKicker', 'tagline', 'welcomeMessage',
+        'orderSuccessMessage', 'phone', 'whatsapp', 'email', 'website', 'instagram',
+        'address', 'hours', 'serviceFeePercent', 'currency', 'minOrderValue', 'deliveryFee',
+        'allowTableOrders', 'allowCounterPickup', 'allowDelivery', 'storeOpen',
+        'acceptedPaymentMethods', 'businessRulesNote', 'updatedAt'
+      ];
+    }
+
+    // Validação de Configurações White-Label
     function isValidSettings(data) {
       return data.keys().hasAll(['name', 'serviceFeePercent', 'currency', 'updatedAt'])
-        && data.keys().hasOnly(['name', 'tagline', 'serviceFeePercent', 'currency', 'phone', 'address', 'hours', 'instagram', 'updatedAt'])
+        && data.keys().hasOnly(allowedSettingsKeys())
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && isValidStringOpt(data, 'appName', 60)
+        && isValidStringOpt(data, 'businessNiche', 60)
+        && isValidStringOpt(data, 'logoUrl', 120000)
+        && isValidStringOpt(data, 'catalogLabel', 30)
+        && isValidStringOpt(data, 'unitLabel', 30)
+        && isValidStringOpt(data, 'heroImageUrl', 200000)
+        && isValidBoolOpt(data, 'bannerEnabled')
+        && isValidStringOpt(data, 'bannerTitle', 100)
+        && isValidStringOpt(data, 'bannerSubtitle', 220)
+        && isValidStringOpt(data, 'bannerImageUrl', 200000)
+        && isValidStringOpt(data, 'bannerCtaLabel', 40)
+        && isValidStringOpt(data, 'bannerCtaUrl', 300)
+        && isValidBoolOpt(data, 'splashEnabled')
+        && isValidStringOpt(data, 'splashTitle', 80)
+        && isValidStringOpt(data, 'splashSubtitle', 140)
+        && isValidStringOpt(data, 'splashImageUrl', 200000)
+        && isValidStringOpt(data, 'splashBgColor', 20)
+        && isValidStringOpt(data, 'themePreset', 40)
+        && isValidStringOpt(data, 'primaryColor', 20)
+        && isValidStringOpt(data, 'backgroundColor', 20)
+        && isValidStringOpt(data, 'surfaceColor', 20)
+        && isValidStringOpt(data, 'textColor', 20)
+        && isValidStringOpt(data, 'welcomeKicker', 80)
         && isValidStringOpt(data, 'tagline', 140)
-        && data.serviceFeePercent is number && data.serviceFeePercent >= 0 && data.serviceFeePercent <= 30
-        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10
+        && isValidStringOpt(data, 'welcomeMessage', 300)
+        && isValidStringOpt(data, 'orderSuccessMessage', 240)
         && isValidStringOpt(data, 'phone', 30)
+        && isValidStringOpt(data, 'whatsapp', 30)
+        && isValidStringOpt(data, 'email', 100)
+        && isValidStringOpt(data, 'website', 160)
+        && isValidStringOpt(data, 'instagram', 80)
         && isValidStringOpt(data, 'address', 180)
         && isValidStringOpt(data, 'hours', 120)
-        && isValidStringOpt(data, 'instagram', 80)
+        && data.serviceFeePercent is number && data.serviceFeePercent >= 0 && data.serviceFeePercent <= 30
+        && data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10
+        && isValidNumberOpt(data, 'minOrderValue', 0, 100000)
+        && isValidNumberOpt(data, 'deliveryFee', 0, 10000)
+        && isValidBoolOpt(data, 'allowTableOrders')
+        && isValidBoolOpt(data, 'allowCounterPickup')
+        && isValidBoolOpt(data, 'allowDelivery')
+        && isValidBoolOpt(data, 'storeOpen')
+        && isValidStringOpt(data, 'acceptedPaymentMethods', 160)
+        && isValidStringOpt(data, 'businessRulesNote', 400)
         && data.updatedAt is timestamp;
     }
 
-    // Categorias: leitura pública para o cardápio; escritas estritamente validadas
+    // Categorias
     match /categories/{categoryId} {
       allow list: if true;
       allow get: if isValidId(categoryId);
@@ -150,7 +209,7 @@ service cloud.firestore {
       allow delete: if isValidId(productId);
     }
 
-    // Mesas para QR Code
+    // Mesas / Locais para QR Code
     match /tables/{tableId} {
       allow list: if true;
       allow get: if isValidId(tableId);
@@ -201,7 +260,7 @@ service cloud.firestore {
       allow delete: if isValidId(accountId);
     }
 
-    // Configurações do restaurante
+    // Configurações e personalização white-label
     match /settings/{settingId} {
       allow get: if isValidId(settingId);
       allow list: if false;
@@ -211,9 +270,7 @@ service cloud.firestore {
       allow update: if isValidId(settingId)
         && isValidSettings(incoming())
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'tagline', 'serviceFeePercent', 'currency', 'phone', 'address', 'hours', 'instagram', 'updatedAt'
-        ]);
+        && incoming().diff(existing()).affectedKeys().hasOnly(allowedSettingsKeys());
       allow delete: if false;
     }
 

@@ -35,17 +35,17 @@ export class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0B0B0D] text-[#F5F3EF] flex items-center justify-center p-6">
-          <div className="max-w-md w-full border border-white/10 bg-[#131316] p-8 rounded-2xl text-center">
-            <p className="inline-flex items-center justify-center gap-2 text-xs tracking-[0.22em] text-[#C9A96E] mb-3">
+        <div className="min-h-screen brand-bg flex items-center justify-center p-6">
+          <div className="max-w-md w-full border border-[var(--brand-border)] bg-[var(--brand-surface)] p-8 rounded-2xl text-center">
+            <p className="inline-flex items-center justify-center gap-2 text-xs tracking-[0.22em] text-[var(--brand-accent-light)] mb-3">
               <CrownLogo className="w-4 h-3.5 shrink-0" />
-              <span>Menuê</span>
+              <span>Atenção</span>
             </p>
             <h1 className="font-display text-3xl font-medium mb-3">
               Algo interrompeu a experiência
             </h1>
-            <p className="text-sm text-[#A8A39A] leading-relaxed mb-6">
-              Não foi possível concluir esta ação agora. Recarregue a página para retomar o cardápio.
+            <p className="text-sm text-[var(--brand-muted)] leading-relaxed mb-6">
+              Não foi possível concluir esta ação agora. Recarregue a página para retomar o aplicativo.
             </p>
             <button
               type="button"

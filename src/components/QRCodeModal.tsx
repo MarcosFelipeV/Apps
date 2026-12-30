@@ -2,13 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Download, Copy, Check, Printer } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import type { DiningTable } from '../types';
-import { CrownLogo } from './CrownLogo';
+import { sanitizeId } from '../lib/crypto';
+import { BrandMark } from './BrandMark';
 
 interface QRCodeModalProps {
   open: boolean;
   onClose: () => void;
   tables: DiningTable[];
   restaurantName: string;
+  logoUrl?: string;
+  unitLabel?: string;
+  catalogLabel?: string;
   initialTable?: string;
 }
 
@@ -17,6 +21,9 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
   onClose,
   tables,
   restaurantName,
+  logoUrl,
+  unitLabel = 'Mesa',
+  catalogLabel = 'Cardápio',
   initialTable,
 }) => {
   const activeTables = tables.filter((t) => t.active);
@@ -50,7 +57,7 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
     const url = canvas.toDataURL('image/png');
     const link = document.createElement('a');
     link.href = url;
-    link.download = `qrcode-mesa-${selectedTable}.png`;
+    link.download = `qrcode-${sanitizeId(unitLabel)}-${selectedTable}.png`;
     link.click();
   };
 
@@ -70,31 +77,31 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="animate-modal-in w-full max-w-lg rounded-2xl bg-[#131316] border border-white/10 p-6 sm:p-8 shadow-2xl max-h-[92vh] overflow-y-auto no-scrollbar"
+        className="animate-modal-in w-full max-w-lg rounded-2xl bg-[var(--brand-surface)] border border-[var(--brand-border)] text-[var(--brand-text)] p-6 sm:p-8 shadow-2xl max-h-[92vh] overflow-y-auto no-scrollbar"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 mb-6">
           <div>
-            <p className="text-xs tracking-[0.2em] text-[#C9A96E] mb-1">
-              Acesso na mesa
+            <p className="text-xs tracking-[0.2em] text-[var(--brand-accent-light)] mb-1">
+              Acesso rápido
             </p>
-            <h2 className="font-display text-3xl font-medium text-[#F5F3EF]">
-              QR Code do cardápio
+            <h2 className="font-display text-3xl font-medium">
+              QR Code do {catalogLabel.toLowerCase()}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#A8A39A] hover:text-[#F5F3EF] hover:bg-white/5 transition-colors"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[var(--brand-muted)] hover:text-[var(--brand-text)] hover:bg-white/5 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="mb-5">
-          <label className="block text-xs text-[#A8A39A] mb-2">
-            Selecione a mesa
+          <label className="block text-xs text-[var(--brand-muted)] mb-2">
+            Selecione: {unitLabel}
           </label>
           <div className="flex flex-wrap gap-2">
             {activeTables.map((t) => (
@@ -104,23 +111,28 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
                 onClick={() => setSelectedTable(t.number)}
                 className={`px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors min-h-[38px] whitespace-nowrap ${
                   selectedTable === t.number
-                    ? 'bg-[#C9A96E] text-[#0B0B0D] border-[#C9A96E]'
-                    : 'bg-[#0B0B0D] text-[#A8A39A] border-white/12 hover:text-[#F5F3EF] hover:border-[#C9A96E]/50'
+                    ? 'bg-[var(--brand-accent)] text-[var(--brand-accent-contrast)] border-[var(--brand-accent)]'
+                    : 'bg-[var(--brand-bg)] text-[var(--brand-muted)] border-[var(--brand-border-strong)] hover:text-[var(--brand-text)] hover:border-[var(--brand-accent)]/50'
                 }`}
               >
-                Mesa {t.number}
+                {unitLabel} {t.number}
               </button>
             ))}
           </div>
         </div>
 
         <div className="print-qr-card rounded-2xl bg-[#F5F3EF] text-[#0B0B0D] p-7 text-center border border-[#C9A96E]/40 mb-6">
-          <div className="inline-flex items-center justify-center gap-1.5 text-[11px] tracking-[0.26em] uppercase text-[#8A6D38] mb-1">
-            <CrownLogo className="w-4 h-3.5 shrink-0" />
+          <div className="inline-flex items-center justify-center gap-1.5 text-[11px] tracking-[0.22em] uppercase text-[#8A6D38] mb-1">
+            <BrandMark
+              logoUrl={logoUrl}
+              alt={restaurantName}
+              className="h-5 w-auto max-w-[90px] object-contain"
+              fallbackClassName="w-4 h-3.5 shrink-0"
+            />
             <span>{restaurantName}</span>
           </div>
           <p className="font-display text-3xl font-semibold mb-4">
-            Mesa {selectedTable}
+            {unitLabel} {selectedTable}
           </p>
           <div
             ref={qrWrapperRef}
@@ -135,16 +147,16 @@ export const QRCodeModal: React.FC<QRCodeModalProps> = ({
             />
           </div>
           <p className="text-xs text-[#4A4640] mt-4">
-            Aponte a câmera do celular para abrir o cardápio digital
+            Aponte a câmera do celular para abrir o {catalogLabel.toLowerCase()} digital
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-[#0B0B0D] border border-white/10 rounded-lg px-3 py-2 mb-5">
-          <span className="text-xs text-[#A8A39A] truncate flex-1">{targetUrl}</span>
+        <div className="flex items-center gap-2 bg-[var(--brand-bg)] border border-[var(--brand-border)] rounded-lg px-3 py-2 mb-5">
+          <span className="text-xs text-[var(--brand-muted)] truncate flex-1">{targetUrl}</span>
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#C9A96E] hover:text-[#DFC28D] px-2 py-1 shrink-0"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--brand-accent-light)] hover:text-[var(--brand-text)] px-2 py-1 shrink-0"
           >
             {copied ? (
               <>

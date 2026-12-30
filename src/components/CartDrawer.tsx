@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { X, Minus, Plus, Trash2, CheckCircle2, ArrowRight } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { X, Minus, Plus, Trash2, CheckCircle2, ArrowRight, AlertCircle } from 'lucide-react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { formatBRL, generateOrderCode } from '../lib/crypto';
-import type { CartItem, DiningTable, Order, SessionUser } from '../types';
+import type { CartItem, DiningTable, Order, RestaurantSettings, SessionUser } from '../types';
 
 interface CartDrawerProps {
   open: boolean;
@@ -13,7 +13,7 @@ interface CartDrawerProps {
   onClearCart: () => void;
   tables: DiningTable[];
   initialTable: string;
-  serviceFeePercent: number;
+  settings: RestaurantSettings;
   sessionUser: SessionUser | null;
   onOrderCreated: (order: Order) => void;
 }
@@ -26,11 +26,59 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onClearCart,
   tables,
   initialTable,
-  serviceFeePercent,
+  settings,
   sessionUser,
   onOrderCreated,
 }) => {
-  const [tableNumber, setTableNumber] = useState(initialTable || '01');
+  const unitLabel = settings.unitLabel?.trim() || 'Mesa';
+  const catalogLabel = settings.catalogLabel?.trim() || 'Cardápio';
+  const allowTable = settings.allowTableOrders !== false;
+  const allowCounter = settings.allowCounterPickup !== false;
+  const allowDelivery = Boolean(settings.allowDelivery);
+  const storeOpen = settings.storeOpen !== false;
+  const serviceFeePercent = settings.serviceFeePercent ?? 0;
+  const minOrderValue = settings.minOrderValue ?? 0;
+  const deliveryFeeBase = settings.deliveryFee ?? 0;
+
+  const destinationOptions = useMemo(() => {
+    const opts: { value: string; label: string }[] = [];
+    if (allowTable) {
+      tables
+        .filter((t) => t.active)
+        .forEach((t) => {
+          opts.push({ value: `${unitLabel} ${t.number}`, label: `${unitLabel} ${t.number}` });
+        });
+      if (
+        initialTable &&
+        !tables.some((t) => t.number === initialTable) &&
+        initialTable !== 'Balcão' &&
+        initialTable !== 'Retirada' &&
+        initialTable !== 'Entrega'
+      ) {
+        opts.unshift({
+          value: `${unitLabel} ${initialTable}`,
+          label: `${unitLabel} ${initialTable}`,
+        });
+      }
+    }
+    if (allowCounter) {
+      opts.push({ value: 'Balcão', label: 'Balcão' });
+      opts.push({ value: 'Retirada', label: 'Retirada no local' });
+    }
+    if (allowDelivery) {
+      opts.push({ value: 'Entrega', label: 'Entrega (Delivery)' });
+    }
+    if (opts.length === 0) {
+      opts.push({ value: 'Balcão', label: 'Balcão' });
+    }
+    return opts;
+  }, [allowTable, allowCounter, allowDelivery, tables, unitLabel, initialTable]);
+
+  const [tableNumber, setTableNumber] = useState(
+    initialTable && allowTable
+      ? `${unitLabel} ${initialTable}`
+      : destinationOptions[0]?.value || 'Balcão'
+  );
   const [customerName, setCustomerName] = useState(sessionUser?.fullName || '');
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -38,8 +86,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
 
   useEffect(() => {
-    if (initialTable) setTableNumber(initialTable);
-  }, [initialTable]);
+    if (initialTable && allowTable) {
+      setTableNumber(`${unitLabel} ${initialTable}`);
+    } else if (!destinationOptions.some((o) => o.value === tableNumber)) {
+      setTableNumber(destinationOptions[0]?.value || 'Balcão');
+    }
+  }, [initialTable, allowTable, unitLabel, destinationOptions, tableNumber]);
 
   useEffect(() => {
     if (sessionUser?.fullName) {
@@ -59,9 +111,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
   if (!open) return null;
 
+  const isDeliverySelected = tableNumber === 'Entrega';
   const subtotal = items.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
-  const serviceFee = Number(((subtotal * serviceFeePercent) / 100).toFixed(2));
-  const total = Number((subtotal + serviceFee).toFixed(2));
+  const appliedServiceFee = isDeliverySelected
+    ? deliveryFeeBase
+    : Number(((subtotal * serviceFeePercent) / 100).toFixed(2));
+  const total = Number((subtotal + appliedServiceFee).toFixed(2));
+  const missingMinOrder = minOrderValue > 0 && subtotal < minOrderValue
+    ? Number((minOrderValue - subtotal).toFixed(2))
+    : 0;
 
   const handleCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,11 +127,28 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
 
     if (items.length === 0) return;
 
+    if (!storeOpen) {
+      setError('No momento o estabelecimento está fechado para novos pedidos.');
+      return;
+    }
+
+    if (missingMinOrder > 0) {
+      setError(
+        `O pedido mínimo é de ${formatBRL(minOrderValue)}. Adicione mais ${formatBRL(missingMinOrder)} para continuar.`
+      );
+      return;
+    }
+
     const cleanName = customerName.trim();
     const cleanTable = tableNumber.trim() || 'Balcão';
 
     if (cleanName.length < 2) {
-      setError('Informe seu nome para identificar o pedido na mesa.');
+      setError('Informe seu nome para identificar o pedido.');
+      return;
+    }
+
+    if (isDeliverySelected && notes.trim().length < 6) {
+      setError('Para entrega, informe o endereço completo nas observações.');
       return;
     }
 
@@ -95,7 +170,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       notes: notes.trim().slice(0, 400),
       items: orderItems,
       subtotal: Number(subtotal.toFixed(2)),
-      serviceFee,
+      serviceFee: Number(appliedServiceFee.toFixed(2)),
       total,
       status: 'pendente' as const,
       createdAt: serverTimestamp(),
@@ -135,15 +210,15 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       onClick={resetAndClose}
     >
       <aside
-        className="animate-drawer-in w-full max-w-md h-full bg-[#111114] border-l border-white/10 flex flex-col shadow-2xl"
+        className="animate-drawer-in w-full max-w-md h-full bg-[var(--brand-surface)] border-l border-[var(--brand-border)] text-[var(--brand-text)] flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-5 border-b border-white/10 shrink-0">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-[var(--brand-border)] shrink-0">
           <div>
-            <p className="text-[11px] tracking-[0.2em] text-[#C9A96E]">
+            <p className="text-[11px] tracking-[0.2em] text-[var(--brand-accent-light)]">
               {confirmedOrder ? 'Pedido confirmado' : 'Sua seleção'}
             </p>
-            <h2 className="font-display text-2xl sm:text-3xl font-medium text-[#F5F3EF]">
+            <h2 className="font-display text-2xl sm:text-3xl font-medium">
               {confirmedOrder ? confirmedOrder.orderNumber : 'Sacola'}
             </h2>
           </div>
@@ -151,7 +226,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             type="button"
             onClick={resetAndClose}
             aria-label="Fechar sacola"
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-lg text-[#A8A39A] hover:text-[#F5F3EF] hover:bg-white/5 transition-colors"
+            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-lg text-[var(--brand-muted)] hover:text-[var(--brand-text)] hover:bg-white/5 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -160,23 +235,23 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-5">
           {confirmedOrder ? (
             <div className="py-6 text-center space-y-6">
-              <div className="w-16 h-16 mx-auto rounded-full border border-[#C9A96E]/50 bg-[#C9A96E]/10 flex items-center justify-center">
-                <CheckCircle2 className="w-8 h-8 text-[#C9A96E]" />
+              <div className="w-16 h-16 mx-auto rounded-full border border-[var(--brand-accent)]/50 bg-[var(--brand-accent)]/10 flex items-center justify-center">
+                <CheckCircle2 className="w-8 h-8 text-[var(--brand-accent)]" />
               </div>
               <div>
-                <h3 className="font-display text-3xl text-[#F5F3EF] mb-2">
-                  Pedido enviado à cozinha
-                </h3>
-                <p className="text-sm text-[#A8A39A] leading-relaxed">
-                  Obrigado, <span className="text-[#F5F3EF] font-medium">{confirmedOrder.customerName}</span>.
-                  Acompanhe o preparo para a <span className="text-[#DFC28D] font-medium">Mesa {confirmedOrder.tableNumber}</span>.
+                <h3 className="font-display text-3xl mb-2">Pedido enviado</h3>
+                <p className="text-sm text-[var(--brand-muted)] leading-relaxed">
+                  Obrigado, <span className="text-[var(--brand-text)] font-medium">{confirmedOrder.customerName}</span>.{' '}
+                  {settings.orderSuccessMessage ||
+                    'Seu pedido foi recebido pela nossa equipe e já entrou em preparo.'}{' '}
+                  (<span className="text-[var(--brand-accent-light)] font-medium">{confirmedOrder.tableNumber}</span>)
                 </p>
               </div>
 
-              <div className="text-left border border-white/10 rounded-xl bg-[#16161A] p-5 space-y-3">
-                <div className="flex items-center justify-between text-xs text-[#A8A39A] pb-2 border-b border-white/8">
+              <div className="text-left border border-[var(--brand-border)] rounded-xl bg-[var(--brand-bg)] p-5 space-y-3">
+                <div className="flex items-center justify-between text-xs text-[var(--brand-muted)] pb-2 border-b border-[var(--brand-border)]">
                   <span>Código do pedido</span>
-                  <span className="text-[#F5F3EF] font-semibold tabular-nums">
+                  <span className="text-[var(--brand-text)] font-semibold tabular-nums">
                     {confirmedOrder.orderNumber}
                   </span>
                 </div>
@@ -185,20 +260,20 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                     key={`${item.productId}-${idx}`}
                     className="flex items-center justify-between text-sm"
                   >
-                    <span className="text-[#F5F3EF]/90 truncate pr-3">
-                      <span className="text-[#C9A96E] tabular-nums mr-1.5">
+                    <span className="opacity-90 truncate pr-3">
+                      <span className="text-[var(--brand-accent-light)] tabular-nums mr-1.5">
                         {item.quantity}x
                       </span>
                       {item.name}
                     </span>
-                    <span className="text-[#A8A39A] tabular-nums shrink-0">
+                    <span className="text-[var(--brand-muted)] tabular-nums shrink-0">
                       {formatBRL(item.unitPrice * item.quantity)}
                     </span>
                   </div>
                 ))}
-                <div className="pt-3 border-t border-white/10 flex items-center justify-between font-semibold text-[#F5F3EF]">
+                <div className="pt-3 border-t border-[var(--brand-border)] flex items-center justify-between font-semibold">
                   <span>Total</span>
-                  <span className="tabular-nums text-[#DFC28D]">
+                  <span className="tabular-nums text-[var(--brand-accent-light)]">
                     {formatBRL(confirmedOrder.total)}
                   </span>
                 </div>
@@ -209,50 +284,60 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 onClick={resetAndClose}
                 className="btn-champagne w-full py-3.5 rounded-lg text-sm font-semibold min-h-[46px]"
               >
-                Voltar ao cardápio
+                Voltar ao {catalogLabel.toLowerCase()}
               </button>
             </div>
           ) : items.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center py-16">
-              <p className="font-display text-3xl text-[#F5F3EF]/85 mb-2">
+              <p className="font-display text-3xl opacity-85 mb-2">
                 Sua sacola está vazia
               </p>
-              <p className="text-sm text-[#A8A39A] max-w-xs leading-relaxed mb-6">
-                Explore os pratos, sobremesas e coquetéis do Menuê para montar o seu pedido.
+              <p className="text-sm text-[var(--brand-muted)] max-w-xs leading-relaxed mb-6">
+                Explore os itens de {settings.name} para montar o seu pedido.
               </p>
               <button
                 type="button"
                 onClick={onClose}
                 className="btn-obsidian px-6 py-2.5 rounded-lg text-sm font-medium"
               >
-                Explorar cardápio
+                Explorar {catalogLabel.toLowerCase()}
               </button>
             </div>
           ) : (
             <div className="space-y-6">
-              <div className="divide-y divide-white/8">
+              {!storeOpen && (
+                <div className="flex items-start gap-2.5 text-xs text-[#F2B8B5] bg-[#3B1717]/70 border border-[#F2B8B5]/30 rounded-lg px-3.5 py-3">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    No momento <strong>{settings.name}</strong> está fechado para novos pedidos.
+                    {settings.hours ? ` Horário: ${settings.hours}.` : ''}
+                  </span>
+                </div>
+              )}
+
+              <div className="divide-y divide-[var(--brand-border)]">
                 {items.map((entry) => (
                   <div
                     key={entry.product.id}
                     className="py-4 first:pt-0 flex items-start justify-between gap-4"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-[11px] text-[#C9A96E] mb-0.5">
+                      <p className="text-[11px] text-[var(--brand-accent-light)] mb-0.5">
                         {entry.product.categoryName}
                       </p>
-                      <h3 className="text-sm font-medium text-[#F5F3EF] leading-snug mb-1">
+                      <h3 className="text-sm font-medium leading-snug mb-1">
                         {entry.product.name}
                       </h3>
-                      <p className="text-xs text-[#A8A39A] tabular-nums">
+                      <p className="text-xs text-[var(--brand-muted)] tabular-nums">
                         {formatBRL(entry.product.price * entry.quantity)}
                       </p>
                     </div>
-                    <div className="inline-flex items-center border border-white/12 rounded-lg bg-[#0B0B0D] shrink-0">
+                    <div className="inline-flex items-center border border-[var(--brand-border-strong)] rounded-lg bg-[var(--brand-bg)] shrink-0">
                       <button
                         type="button"
                         onClick={() => onUpdateQty(entry.product.id, -1)}
                         aria-label="Diminuir"
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center text-[#A8A39A] hover:text-[#F5F3EF] transition-colors"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center text-[var(--brand-muted)] hover:text-[var(--brand-text)] transition-colors"
                       >
                         {entry.quantity === 1 ? (
                           <Trash2 className="w-3.5 h-3.5" />
@@ -267,7 +352,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                         type="button"
                         onClick={() => onUpdateQty(entry.product.id, 1)}
                         aria-label="Aumentar"
-                        className="min-h-[38px] min-w-[38px] flex items-center justify-center text-[#A8A39A] hover:text-[#C9A96E] transition-colors"
+                        className="min-h-[38px] min-w-[38px] flex items-center justify-center text-[var(--brand-muted)] hover:text-[var(--brand-accent-light)] transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
                       </button>
@@ -276,36 +361,30 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 ))}
               </div>
 
-              <form id="checkout-form" onSubmit={handleCheckout} className="space-y-4 pt-4 border-t border-white/10">
+              <form
+                id="checkout-form"
+                onSubmit={handleCheckout}
+                className="space-y-4 pt-4 border-t border-[var(--brand-border)]"
+              >
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs text-[#A8A39A] mb-1.5">
-                      Mesa / Local
+                    <label className="block text-xs text-[var(--brand-muted)] mb-1.5">
+                      {unitLabel} / Modalidade
                     </label>
                     <select
                       value={tableNumber}
                       onChange={(e) => setTableNumber(e.target.value)}
-                      className="w-full h-11 px-3 rounded-lg bg-[#0B0B0D] border border-white/12 text-sm text-[#F5F3EF] focus:outline-none focus:border-[#C9A96E]"
+                      className="brand-input w-full h-11 px-3 rounded-lg text-sm"
                     >
-                      {tables
-                        .filter((t) => t.active)
-                        .map((t) => (
-                          <option key={t.id} value={t.number}>
-                            Mesa {t.number}
-                          </option>
-                        ))}
-                      <option value="Balcão">Balcão</option>
-                      <option value="Retirada">Retirada</option>
-                      {initialTable &&
-                        !tables.some((t) => t.number === initialTable) &&
-                        initialTable !== 'Balcão' &&
-                        initialTable !== 'Retirada' && (
-                          <option value={initialTable}>Mesa {initialTable}</option>
-                        )}
+                      {destinationOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs text-[#A8A39A] mb-1.5">
+                    <label className="block text-xs text-[var(--brand-muted)] mb-1.5">
                       Seu nome
                     </label>
                     <input
@@ -314,24 +393,42 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                       onChange={(e) => setCustomerName(e.target.value)}
                       maxLength={80}
                       placeholder="Ex.: Rafael Costa"
-                      className="w-full h-11 px-3.5 rounded-lg bg-[#0B0B0D] border border-white/12 text-sm text-[#F5F3EF] placeholder:text-[#66635C] focus:outline-none focus:border-[#C9A96E]"
+                      className="brand-input w-full h-11 px-3.5 rounded-lg text-sm"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs text-[#A8A39A] mb-1.5">
-                    Observações para a cozinha (opcional)
+                  <label className="block text-xs text-[var(--brand-muted)] mb-1.5">
+                    {isDeliverySelected
+                      ? 'Endereço completo de entrega e observações'
+                      : 'Observações do pedido (opcional)'}
                   </label>
                   <textarea
                     rows={2}
                     maxLength={400}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Ponto da carne, alergias ou pedido de talheres extras..."
-                    className="w-full p-3 rounded-lg bg-[#0B0B0D] border border-white/12 text-sm text-[#F5F3EF] placeholder:text-[#66635C] focus:outline-none focus:border-[#C9A96E] resize-none"
+                    placeholder={
+                      isDeliverySelected
+                        ? 'Rua, número, complemento, bairro e ponto de referência...'
+                        : 'Preferências, detalhes do atendimento ou observações...'
+                    }
+                    className="brand-input w-full p-3 rounded-lg text-sm resize-none"
                   />
                 </div>
+
+                {settings.acceptedPaymentMethods && (
+                  <p className="text-[11px] text-[var(--brand-muted)]">
+                    Pagamento: <span className="text-[var(--brand-text)]">{settings.acceptedPaymentMethods}</span>
+                  </p>
+                )}
+
+                {missingMinOrder > 0 && (
+                  <p className="text-xs text-[var(--brand-accent-light)] bg-[var(--brand-accent)]/10 border border-[var(--brand-accent)]/30 rounded-lg px-3.5 py-2.5">
+                    Pedido mínimo de {formatBRL(minOrderValue)} — faltam {formatBRL(missingMinOrder)}.
+                  </p>
+                )}
 
                 {error && (
                   <p className="text-xs text-[#F2B8B5] bg-[#3B1717]/60 border border-[#F2B8B5]/25 rounded-lg px-3.5 py-2.5">
@@ -344,31 +441,45 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
         </div>
 
         {!confirmedOrder && items.length > 0 && (
-          <div className="px-6 py-5 border-t border-white/10 bg-[#0E0E11] shrink-0 pb-safe">
+          <div className="px-6 py-5 border-t border-[var(--brand-border)] bg-[var(--brand-bg)] shrink-0 pb-safe">
             <div className="space-y-1.5 mb-4 text-sm">
-              <div className="flex justify-between text-[#A8A39A]">
+              <div className="flex justify-between text-[var(--brand-muted)]">
                 <span>Subtotal</span>
                 <span className="tabular-nums">{formatBRL(subtotal)}</span>
               </div>
-              {serviceFeePercent > 0 && (
-                <div className="flex justify-between text-[#A8A39A]">
-                  <span>Serviço ({serviceFeePercent}%)</span>
-                  <span className="tabular-nums">{formatBRL(serviceFee)}</span>
+              {isDeliverySelected && deliveryFeeBase > 0 && (
+                <div className="flex justify-between text-[var(--brand-muted)]">
+                  <span>Taxa de entrega</span>
+                  <span className="tabular-nums">{formatBRL(deliveryFeeBase)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-base font-semibold text-[#F5F3EF] pt-2 border-t border-white/8">
+              {!isDeliverySelected && serviceFeePercent > 0 && (
+                <div className="flex justify-between text-[var(--brand-muted)]">
+                  <span>Serviço ({serviceFeePercent}%)</span>
+                  <span className="tabular-nums">{formatBRL(appliedServiceFee)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-base font-semibold pt-2 border-t border-[var(--brand-border)]">
                 <span>Total</span>
-                <span className="tabular-nums text-[#DFC28D]">{formatBRL(total)}</span>
+                <span className="tabular-nums text-[var(--brand-accent-light)]">
+                  {formatBRL(total)}
+                </span>
               </div>
             </div>
             <button
               type="submit"
               form="checkout-form"
-              disabled={submitting}
-              className="btn-champagne luxury-sheen w-full py-3.5 rounded-lg text-sm font-semibold min-h-[48px] inline-flex items-center justify-center gap-2 disabled:opacity-60"
+              disabled={submitting || !storeOpen || missingMinOrder > 0}
+              className="btn-champagne luxury-sheen w-full py-3.5 rounded-lg text-sm font-semibold min-h-[48px] inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              <span>{submitting ? 'Enviando pedido...' : 'Confirmar pedido'}</span>
-              {!submitting && <ArrowRight className="w-4 h-4" />}
+              <span>
+                {!storeOpen
+                  ? 'Estabelecimento fechado'
+                  : submitting
+                    ? 'Enviando pedido...'
+                    : 'Confirmar pedido'}
+              </span>
+              {!submitting && storeOpen && <ArrowRight className="w-4 h-4" />}
             </button>
           </div>
         )}

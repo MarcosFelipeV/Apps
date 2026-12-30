@@ -2,7 +2,7 @@
   "entities": {
     "Category": {
       "title": "Category",
-      "description": "Categoria do cardápio digital (ex.: Entradas, Pratos Principais, Sobremesas, Drinks).",
+      "description": "Categoria do catálogo digital (ex.: Entradas, Pratos Principais, Serviços, Produtos).",
       "type": "object",
       "properties": {
         "name": {
@@ -18,7 +18,7 @@
         },
         "sortOrder": {
           "type": "number",
-          "description": "Ordem de exibição no cardápio"
+          "description": "Ordem de exibição no catálogo"
         },
         "active": {
           "type": "boolean",
@@ -67,7 +67,7 @@
         },
         "imageUrl": {
           "type": "string",
-          "maxLength": 500
+          "maxLength": 180000
         },
         "featured": {
           "type": "boolean"
@@ -109,7 +109,7 @@
     },
     "DiningTable": {
       "title": "DiningTable",
-      "description": "Mesa ou ambiente com QR Code exclusivo para abrir o cardápio.",
+      "description": "Mesa, sala ou ponto de atendimento com QR Code exclusivo.",
       "type": "object",
       "properties": {
         "number": {
@@ -137,7 +137,7 @@
     },
     "Order": {
       "title": "Order",
-      "description": "Pedido realizado pelo cliente via mesa/QR Code ou retirada.",
+      "description": "Pedido realizado pelo cliente no local, retirada ou entrega.",
       "type": "object",
       "properties": {
         "orderNumber": {
@@ -203,7 +203,7 @@
     },
     "Account": {
       "title": "Account",
-      "description": "Conta de acesso rápido por primeiro nome, sobrenome e senha numérica de 4 dígitos (hash SHA-256 com salt).",
+      "description": "Conta de acesso rápido por primeiro nome, sobrenome e senha numérica de 4 dígitos (hash PBKDF2-SHA256 com salt).",
       "type": "object",
       "properties": {
         "firstName": {
@@ -257,46 +257,54 @@
     },
     "RestaurantSettings": {
       "title": "RestaurantSettings",
-      "description": "Configurações institucionais do estabelecimento.",
+      "description": "Configurações white-label completas: identidade visual, logotipo, paleta, capa, banner, splash screen, boas-vindas, contatos e regras de negócio.",
       "type": "object",
       "properties": {
-        "name": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 80
-        },
-        "tagline": {
-          "type": "string",
-          "maxLength": 140
-        },
-        "serviceFeePercent": {
-          "type": "number"
-        },
-        "currency": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 10
-        },
-        "phone": {
-          "type": "string",
-          "maxLength": 30
-        },
-        "address": {
-          "type": "string",
-          "maxLength": 180
-        },
-        "hours": {
-          "type": "string",
-          "maxLength": 120
-        },
-        "instagram": {
-          "type": "string",
-          "maxLength": 80
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "appName": { "type": "string", "maxLength": 60 },
+        "businessNiche": { "type": "string", "maxLength": 60 },
+        "logoUrl": { "type": "string", "maxLength": 120000 },
+        "catalogLabel": { "type": "string", "maxLength": 30 },
+        "unitLabel": { "type": "string", "maxLength": 30 },
+        "heroImageUrl": { "type": "string", "maxLength": 200000 },
+        "bannerEnabled": { "type": "boolean" },
+        "bannerTitle": { "type": "string", "maxLength": 100 },
+        "bannerSubtitle": { "type": "string", "maxLength": 220 },
+        "bannerImageUrl": { "type": "string", "maxLength": 200000 },
+        "bannerCtaLabel": { "type": "string", "maxLength": 40 },
+        "bannerCtaUrl": { "type": "string", "maxLength": 300 },
+        "splashEnabled": { "type": "boolean" },
+        "splashTitle": { "type": "string", "maxLength": 80 },
+        "splashSubtitle": { "type": "string", "maxLength": 140 },
+        "splashImageUrl": { "type": "string", "maxLength": 200000 },
+        "splashBgColor": { "type": "string", "maxLength": 20 },
+        "themePreset": { "type": "string", "maxLength": 40 },
+        "primaryColor": { "type": "string", "maxLength": 20 },
+        "backgroundColor": { "type": "string", "maxLength": 20 },
+        "surfaceColor": { "type": "string", "maxLength": 20 },
+        "textColor": { "type": "string", "maxLength": 20 },
+        "welcomeKicker": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 140 },
+        "welcomeMessage": { "type": "string", "maxLength": 300 },
+        "orderSuccessMessage": { "type": "string", "maxLength": 240 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "whatsapp": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 100 },
+        "website": { "type": "string", "maxLength": 160 },
+        "instagram": { "type": "string", "maxLength": 80 },
+        "address": { "type": "string", "maxLength": 180 },
+        "hours": { "type": "string", "maxLength": 120 },
+        "serviceFeePercent": { "type": "number" },
+        "currency": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "minOrderValue": { "type": "number" },
+        "deliveryFee": { "type": "number" },
+        "allowTableOrders": { "type": "boolean" },
+        "allowCounterPickup": { "type": "boolean" },
+        "allowDelivery": { "type": "boolean" },
+        "storeOpen": { "type": "boolean" },
+        "acceptedPaymentMethods": { "type": "string", "maxLength": 160 },
+        "businessRulesNote": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["name", "serviceFeePercent", "currency", "updatedAt"]
     }
@@ -304,7 +312,7 @@
   "firestore": {
     "/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/Category" },
-      "description": "Categorias do cardápio digital."
+      "description": "Categorias do catálogo digital."
     },
     "/products/{productId}": {
       "schema": { "$ref": "#/entities/Product" },
@@ -312,11 +320,11 @@
     },
     "/tables/{tableId}": {
       "schema": { "$ref": "#/entities/DiningTable" },
-      "description": "Mesas cadastradas para geração de QR Code."
+      "description": "Mesas, salas ou locais cadastrados para geração de QR Code."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
-      "description": "Pedidos realizados nas mesas ou para retirada."
+      "description": "Pedidos realizados no local, para retirada ou entrega."
     },
     "/accounts/{accountId}": {
       "schema": { "$ref": "#/entities/Account" },
@@ -324,7 +332,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/RestaurantSettings" },
-      "description": "Configurações globais do restaurante."
+      "description": "Configurações globais e personalização white-label da marca."
     }
   }
 }

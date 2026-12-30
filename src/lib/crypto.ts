@@ -111,16 +111,47 @@ export function generateOrderCode(): string {
   return `MN-${n}`;
 }
 
-export function isSafeImageUrl(url: string | undefined): boolean {
+const SAFE_DATA_IMAGE_REGEX = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+
+export function isSafeImageUrl(url: string | undefined, maxDataLength = 200000): boolean {
   if (!url || !url.trim()) return false;
   const trimmed = url.trim();
-  if (trimmed.startsWith('/')) return true;
+  if (trimmed.startsWith('/')) return trimmed.length <= 500;
+  if (trimmed.startsWith('data:image/')) {
+    return trimmed.length <= maxDataLength && SAFE_DATA_IMAGE_REGEX.test(trimmed);
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && trimmed.length <= 500;
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeExternalOrHashUrl(url: string | undefined): boolean {
+  if (!url || !url.trim()) return false;
+  const trimmed = url.trim();
+  if (trimmed.startsWith('#')) return trimmed.length <= 80;
   try {
     const parsed = new URL(trimmed);
     return parsed.protocol === 'https:' || parsed.protocol === 'http:';
   } catch {
     return false;
   }
+}
+
+export function sanitizeHexColor(value: string | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const clean = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean.toUpperCase() : fallback;
+}
+
+export function buildWhatsappHref(rawPhone: string | undefined): string | null {
+  if (!rawPhone) return null;
+  const digits = rawPhone.replace(/\D/g, '');
+  if (digits.length < 10) return null;
+  const withCountry = digits.length <= 11 ? `55${digits}` : digits;
+  return `https://wa.me/${withCountry}`;
 }
 
 export function extractTimestampMs(value: unknown): number {
